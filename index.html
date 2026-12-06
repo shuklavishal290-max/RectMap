@@ -15,7 +15,6 @@
   <!-- KaTeX 0.16.11 & Marked.js for fast Markdown + LaTeX rendering -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 
   <!-- Google Identity Services for OAuth 2.0 Google Drive Sync -->
@@ -41,9 +40,6 @@
       --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
       --shadow-md: 0 8px 24px -4px rgba(15, 23, 42, 0.10), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
       --shadow-lg: 0 20px 45px -10px rgba(15, 23, 42, 0.22);
-      --radius-sm: 8px;
-      --radius-md: 12px;
-      --radius-lg: 16px;
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, monospace;
     }
@@ -93,8 +89,8 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 12000px;
-      height: 12000px;
+      width: 14000px;
+      height: 14000px;
       pointer-events: none;
       overflow: visible;
     }
@@ -202,6 +198,11 @@
       transform: scale(0.97);
     }
 
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
     .btn-dark {
       background: #0f172a;
       color: #ffffff;
@@ -264,7 +265,7 @@
 
     .status-dot.connected {
       background: #10b981;
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
     }
 
     .status-dot.syncing {
@@ -278,7 +279,7 @@
 
     @keyframes pulse {
       0%, 100% { opacity: 1; }
-      50% { opacity: 0.4; }
+      50% { opacity: 0.35; }
     }
 
     .search-box {
@@ -601,8 +602,7 @@
     }
 
     /* =========================================================================
-       ROOT-LEVEL VIEWPORT-CENTERED MODALS (MOBILE PORTRAIT & DESKTOP SAFE)
-       Never nested inside scrolled toolbars so blur never strands off-screen!
+       ROOT-LEVEL VIEWPORT-CENTERED MODALS (MOBILE PORTRAIT & LANDSCAPE SAFE)
        ========================================================================= */
     .modal-backdrop {
       position: fixed;
@@ -623,8 +623,8 @@
 
     .modal-card {
       width: 100%;
-      max-width: min(92vw, 480px);
-      max-height: 85dvh;
+      max-width: min(92vw, 520px);
+      max-height: 86dvh;
       background: #ffffff;
       border: 1px solid var(--border);
       border-radius: 18px;
@@ -712,7 +712,7 @@
       margin-bottom: 5px;
     }
 
-    .form-input, .form-textarea, .form-select {
+    .form-input, .form-textarea {
       width: 100%;
       padding: 9px 11px;
       border-radius: 10px;
@@ -790,6 +790,20 @@
     .account-card.active {
       border-color: #93c5fd;
       background: #eff6ff;
+    }
+
+    .cloud-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      font-size: 12px;
+      margin-bottom: 12px;
     }
 
     /* Outliner Tree Rows */
@@ -893,14 +907,14 @@
   <!-- Top Chrome (Horizontally scrollable on mobile, NO nested popovers!) -->
   <div class="top-chrome">
     <div class="toolbar-row">
-      <button class="btn" onclick="openModal('modal-vault')" title="Manage Maps &amp; Local Vault">📁 Vault</button>
+      <button class="btn" onclick="openVaultModal()" title="Manage Maps &amp; Cloud Vault">📁 Vault</button>
       <button class="btn" onclick="openModal('modal-outliner')" title="Keyboard Outliner">☰ Outliner</button>
       <div class="brand-pill">
         <span class="brand-icon">⊞</span>
         <span>RectMap</span>
         <span class="version-badge">V2.0.3</span>
       </div>
-      <button class="btn" id="btn-current-map" onclick="openModal('modal-vault')">Non-Convex Optimization</button>
+      <button class="btn" id="btn-current-map" onclick="openVaultModal()">Non-Convex Optimization</button>
       <div class="search-box">
         <span>🔍</span>
         <input type="text" id="search-input" placeholder="Search / LaTeX (Ctrl+F)" oninput="handleSearch(this.value)" />
@@ -918,7 +932,7 @@
       <button class="btn btn-icon" onclick="redo()" title="Redo (Ctrl+Y)">↷</button>
       <button class="btn btn-drive" onclick="openDriveModal()">
         <span class="status-dot" id="drive-status-dot"></span>
-        <span>☁️ Drive Sync</span>
+        <span id="drive-btn-label">☁️ Drive Sync</span>
       </button>
       <button class="btn btn-export" onclick="openModal('modal-export')">⬇ Export / File</button>
       <button class="btn btn-icon" onclick="openModal('modal-help')" title="Shortcuts &amp; Guide">?</button>
@@ -932,7 +946,7 @@
 
   <div class="zoom-pill">
     <button class="btn btn-icon" onclick="adjustZoom(-0.12)" title="Zoom Out">−</button>
-    <span id="zoom-label">100%</span>
+    <span id="zoom-label">40%</span>
     <button class="btn btn-icon" onclick="adjustZoom(0.12)" title="Zoom In">+</button>
     <button class="btn" onclick="fitView()">Fit View</button>
   </div>
@@ -942,7 +956,7 @@
   <input type="file" id="attach-file-input" style="display:none" onchange="handleManualAttach(event)" />
 
   <!-- =======================================================================
-       ROOT-LEVEL VIEWPORT-CENTERED MODALS (FIXED TO BODY, MOBILE SAFE)
+       ROOT-LEVEL VIEWPORT-CENTERED MODALS (FIXED TO BODY, MOBILE & DESKTOP SAFE)
        ======================================================================= -->
 
   <!-- 1. Google Drive Sync Modal -->
@@ -954,17 +968,17 @@
       </div>
       <div class="modal-body">
         <p style="margin-top:0; color:var(--text-secondary);">
-          Syncs your maps privately into a <strong>RectMap_Vault</strong> folder on your Google Drive using <code>drive.file</code> scope.
+          Two-way syncs all maps &amp; folders privately inside <strong>RectMap_Vault</strong> on your Google Drive using <code>drive.file</code> scope.
         </p>
 
         <div id="drive-accounts-section"></div>
 
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
-          <button class="btn btn-blue" style="flex:1;" onclick="signInWithGoogle()">+ Sign in with Google</button>
-          <button class="btn" id="btn-sync-now" onclick="syncNowWithDrive()" disabled>🔄 Sync Now</button>
+          <button class="btn btn-blue" style="flex:1;" onclick="signInWithGoogle(true)">+ Sign in with Google</button>
+          <button class="btn" id="btn-sync-now" onclick="fullVaultSyncWithDrive(true)" disabled>🔄 Sync All Maps Now</button>
         </div>
 
-        <div id="drive-sync-log" style="margin-top:10px; font-size:12px; color:var(--text-muted); background:#f8fafc; padding:8px 10px; border-radius:8px; border:1px solid var(--border);">
+        <div id="drive-sync-log" style="margin-top:10px; font-size:12px; color:var(--text-muted); background:#f8fafc; padding:9px 11px; border-radius:8px; border:1px solid var(--border);">
           Ready. Click <strong>Sign in with Google</strong> to connect your Drive vault.
         </div>
 
@@ -983,14 +997,19 @@
     </div>
   </div>
 
-  <!-- 2. Vault / Map Switcher Modal -->
+  <!-- 2. Vault / Map Switcher Modal (With Two-Way Cloud Pull/Refresh) -->
   <div class="modal-backdrop" id="modal-vault" onclick="closeModalOnBackdrop(event, 'modal-vault')">
     <div class="modal-card">
       <div class="modal-header">
-        <div class="modal-title">📁 Local IndexedDB Vault</div>
+        <div class="modal-title">📁 Local &amp; Cloud Vault</div>
         <button class="modal-close" onclick="closeModal('modal-vault')">✕</button>
       </div>
       <div class="modal-body">
+        <div class="cloud-banner">
+          <span id="vault-cloud-status">Local IndexedDB active</span>
+          <button class="btn btn-drive" style="height:28px; font-size:11.5px;" id="btn-vault-pull" onclick="pullVaultFromDriveManual()">☁️ Pull from Drive</button>
+        </div>
+
         <div style="display:flex; gap:8px; margin-bottom:14px;">
           <input type="text" class="form-input" id="new-map-title" placeholder="New mind map title..." />
           <button class="btn btn-dark" onclick="createNewMap()">+ Create</button>
@@ -1108,6 +1127,13 @@
             </div>
             <span>📥</span>
           </button>
+          <button class="menu-item" onclick="exportMarkdown()">
+            <div>
+              <div class="menu-item-title">Export Structured Markdown (.md)</div>
+              <div class="menu-item-sub">Clean hierarchical Markdown + LaTeX document</div>
+            </div>
+            <span>📝</span>
+          </button>
           <button class="menu-item" onclick="exportVectorSVG()">
             <div>
               <div class="menu-item-title">Export Vector SVG (.svg)</div>
@@ -1143,7 +1169,7 @@
       </div>
       <div class="modal-body">
         <p style="margin-top:0; font-size:12px; color:var(--text-muted);">
-          Click any node to select &amp; focus on canvas, or use buttons to indent/outdent hierarchy live.
+          Click any node to select &amp; focus on canvas, or edit directly.
         </p>
         <div id="outliner-list"></div>
       </div>
@@ -1164,11 +1190,10 @@
       <div class="modal-body">
         <ul style="padding-left:18px; margin:0;">
           <li><strong>Pan &amp; Zoom:</strong> Drag empty grid background to pan; pinch or scroll wheel to zoom.</li>
-          <li><strong>Expand / Collapse:</strong> Click a card body or <em>Expand / Collapse</em> toggle; click the expand icon (⤢) in the header for full-screen reading.</li>
+          <li><strong>Expand / Collapse:</strong> Click a card body or <em>Expand / Collapse</em> toggle; click ⤢ in the header for full-screen reading.</li>
           <li><strong>Edit Markdown + LaTeX:</strong> Double-click any card or tap its ✏️ icon. Use <code>$x^2$</code> for inline math and <code>$$\nabla f(x)=0$$</code> for display math.</li>
           <li><strong>Cross-Links:</strong> Tap <strong>🔗 Link</strong>, then tap source block and target block to draw a dashed cross-reference edge. Click any edge to remove it.</li>
-          <li><strong>Attachments:</strong> Drag &amp; drop <code>.md</code>, <code>.txt</code>, images, or <code>.pdf</code> files directly onto any block (or attach via the editor).</li>
-          <li><strong>Google Drive Sync:</strong> Sign in once under <strong>☁️ Drive Sync</strong> to automatically mirror maps to your personal <code>RectMap_Vault</code> folder.</li>
+          <li><strong>Two-Way Cloud Vault:</strong> Any new mind map created in <strong>📁 Vault</strong> is immediately uploaded to <code>RectMap_Vault</code> on Google Drive and pulled automatically on your PC or phone.</li>
         </ul>
       </div>
     </div>
@@ -1178,101 +1203,261 @@
 
   <script>
     /* =========================================================================
-       1. CONSTANTS, PRE-CONFIGURED CLIENT ID & DEFAULT RESEARCH MAP
+       1. CONSTANTS, PRE-CONFIGURED CLIENT ID & DEFAULT RESEARCH MAPS
        ========================================================================= */
     const DEFAULT_CLIENT_ID = "84140235892-m9jcl5b8tjkno7fdjo7scldeguea9v6o.apps.googleusercontent.com";
     const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email";
     const DB_NAME = "RectMapVaultDB_v2";
     const DB_VERSION = 1;
+    const VAULT_FOLDER_NAME = "RectMap_Vault";
+    const VAULT_INDEX_FILE = "vault-index.json";
 
     const COLORS = ["blue", "green", "purple", "amber", "rose", "slate"];
 
-    function getDefaultMap() {
-      const now = Date.now();
-      return {
-        id: "map-nonconvex-opt",
-        title: "Non-Convex Optimization",
-        updatedAt: now,
-        nodes: [
-          {
-            id: "n-root",
-            title: "Non-Convex Optimization Landscape",
-            color: "blue",
-            x: 80,
-            y: 260,
-            collapsed: false,
-            content:
-              "Consider minimizing a twice continuously differentiable non-convex objective $f : \\mathbb{R}^n \\to \\mathbb{R}$ over a feasible set $F \\subseteq \\mathbb{R}^n$:\n\n" +
-              "$$\\min_{x \\in F} f(x), \\qquad \\lim_{\\|x\\|\\to\\infty} f(x) = +\\infty$$\n\n" +
-              "- **Challenge:** Standard descent methods can stall near *strict saddle points* or *degenerate flat regions*.\n" +
-              "- **Click** any rectangular block to expand its full mathematical formulation without circular clipping.",
-            attachments: []
-          },
-          {
-            id: "n-opt",
-            title: "1st & 2nd-Order Optimality Conditions",
-            color: "green",
-            x: 470,
-            y: 110,
-            collapsed: true,
-            content:
-              "For an unconstrained local minimizer $x^* \\in \\mathbb{R}^n$, necessary optimality conditions require:\n\n" +
-              "$$\\nabla f(x^*) = 0 \\quad \\text{and} \\quad \\nabla^2 f(x^*) \\succeq 0$$\n\n" +
-              "**Strict Saddle Property:** A stationary point $x$ is a strict saddle if $\\lambda_{\\min}(\\nabla^2 f(x)) < 0$. Perturbed gradient descent escapes strict saddles in $\\tilde{\\mathcal{O}}(\\epsilon^{-2})$ iterations.",
-            attachments: []
-          },
-          {
-            id: "n-tangent",
-            title: "Tangential Escape & Normal Cone",
-            color: "purple",
-            x: 470,
-            y: 310,
-            collapsed: true,
-            content:
-              "For constrained problems $x \\in F$, first-order stationarity is characterized via the **normal cone** $N_F(x)$:\n\n" +
-              "$$-\\nabla f(x) \\in N_F(x) = \\{v \\in \\mathbb{R}^n : \\langle v, y - x \\rangle \\le 0,\\; \\forall y \\in F\\}$$\n\n" +
-              "Curvature-aware Riemannian or projected Newton steps exploit negative curvature along the tangent cone $T_F(x)$.",
-            attachments: []
-          },
-          {
-            id: "n-invex",
-            title: "Generalized Convexity & Invexity",
-            color: "amber",
-            x: 470,
-            y: 505,
-            collapsed: true,
-            content:
-              "Hanson's **invexity** generalizes convexity by replacing $(x - u)$ with a vector kernel $\\eta(x, u) \\in \\mathbb{R}^n$:\n\n" +
-              "$$f(x) - f(u) \\ge \\nabla f(u)^T \\eta(x, u), \\qquad \\forall x, u \\in F$$\n\n" +
-              "Every stationary point of an invex function is guaranteed to be a global minimizer.",
-            attachments: []
-          },
-          {
-            id: "n-bench",
-            title: "Numerical Benchmark Comparison",
-            color: "rose",
-            x: 860,
-            y: 110,
-            collapsed: true,
-            content:
-              "Comparison of saddle-escape algorithms on $d$-dimensional Rosenbrock and Rastrigin test suites:\n\n" +
-              "| Algorithm | Oracle | Saddle Escape |\n" +
-              "| :--- | :--- | :--- |\n" +
-              "| Perturbed GD | $\\nabla f$ | $\\tilde{\\mathcal{O}}(\\epsilon^{-2})$ |\n" +
-              "| Cubic Newton | $\\nabla f, \\nabla^2 f$ | $\\mathcal{O}(\\epsilon^{-3/2})$ |\n" +
-              "| Trust-Region | $\\nabla^2 f v$ | $\\tilde{\\mathcal{O}}(\\epsilon^{-7/4})$ |",
-            attachments: []
-          }
-        ],
-        edges: [
-          { id: "e-1", source: "n-root", target: "n-opt", type: "tree", color: "#10b981" },
-          { id: "e-2", source: "n-root", target: "n-tangent", type: "tree", color: "#8b5cf6" },
-          { id: "e-3", source: "n-root", target: "n-invex", type: "tree", color: "#f59e0b" },
-          { id: "e-4", source: "n-opt", target: "n-bench", type: "tree", color: "#94a3b8" },
-          { id: "e-5", source: "n-tangent", target: "n-opt", type: "cross", color: "#3b82f6" },
-          { id: "e-6", source: "n-invex", target: "n-tangent", type: "cross", color: "#3b82f6" }
-        ]
-      };
+    function getDefaultMaps() {
+      const baseTime = 1700000000000;
+      return [
+        {
+          id: "map-nonconvex-opt",
+          title: "Non-Convex Optimization",
+          updatedAt: baseTime + 4000,
+          nodes: [
+            {
+              id: "n-root",
+              title: "Non-Convex Optimization Landscape",
+              color: "blue",
+              x: 80,
+              y: 260,
+              collapsed: false,
+              content:
+                "Consider minimizing a twice continuously differentiable non-convex objective $f : \\mathbb{R}^n \\to \\mathbb{R}$ over a feasible set $F \\subseteq \\mathbb{R}^n$:\n\n" +
+                "$$\\min_{x \\in F} f(x), \\qquad \\lim_{\\|x\\|\\to\\infty} f(x) = +\\infty$$\n\n" +
+                "- **Challenge:** Standard descent methods can stall near *strict saddle points* or *degenerate flat regions*.\n" +
+                "- **Click** any rectangular block to expand its full mathematical formulation without circular clipping.",
+              attachments: []
+            },
+            {
+              id: "n-opt",
+              title: "1st & 2nd-Order Optimality Conditions",
+              color: "green",
+              x: 470,
+              y: 110,
+              collapsed: true,
+              content:
+                "For an unconstrained local minimizer $x^* \\in \\mathbb{R}^n$, necessary optimality conditions require:\n\n" +
+                "$$\\nabla f(x^*) = 0 \\quad \\text{and} \\quad \\nabla^2 f(x^*) \\succeq 0$$\n\n" +
+                "**Strict Saddle Property:** A stationary point $x$ is a strict saddle if $\\lambda_{\\min}(\\nabla^2 f(x)) < 0$. Perturbed gradient descent escapes strict saddles in $\\tilde{\\mathcal{O}}(\\epsilon^{-2})$ iterations.",
+              attachments: []
+            },
+            {
+              id: "n-tangent",
+              title: "Tangential Escape & Normal Cone",
+              color: "purple",
+              x: 470,
+              y: 310,
+              collapsed: true,
+              content:
+                "For constrained problems $x \\in F$, first-order stationarity is characterized via the **normal cone** $N_F(x)$:\n\n" +
+                "$$-\\nabla f(x) \\in N_F(x) = \\{v \\in \\mathbb{R}^n : \\langle v, y - x \\rangle \\le 0,\\; \\forall y \\in F\\}$$\n\n" +
+                "Curvature-aware Riemannian or projected Newton steps exploit negative curvature along the tangent cone $T_F(x)$.",
+              attachments: []
+            },
+            {
+              id: "n-invex",
+              title: "Generalized Convexity & Invexity",
+              color: "amber",
+              x: 470,
+              y: 505,
+              collapsed: true,
+              content:
+                "Hanson's **invexity** generalizes convexity by replacing $(x - u)$ with a vector kernel $\\eta(x, u) \\in \\mathbb{R}^n$:\n\n" +
+                "$$f(x) - f(u) \\ge \\nabla f(u)^T \\eta(x, u), \\qquad \\forall x, u \\in F$$\n\n" +
+                "Every stationary point of an invex function is guaranteed to be a global minimizer.",
+              attachments: []
+            },
+            {
+              id: "n-bench",
+              title: "Numerical Benchmark Comparison",
+              color: "rose",
+              x: 860,
+              y: 110,
+              collapsed: true,
+              content:
+                "Comparison of saddle-escape algorithms on $d$-dimensional Rosenbrock and Rastrigin test suites:\n\n" +
+                "| Algorithm | Oracle | Saddle Escape |\n" +
+                "| :--- | :--- | :--- |\n" +
+                "| Perturbed GD | $\\nabla f$ | $\\tilde{\\mathcal{O}}(\\epsilon^{-2})$ |\n" +
+                "| Cubic Newton | $\\nabla f, \\nabla^2 f$ | $\\mathcal{O}(\\epsilon^{-3/2})$ |\n" +
+                "| Trust-Region | $\\nabla^2 f v$ | $\\tilde{\\mathcal{O}}(\\epsilon^{-7/4})$ |",
+              attachments: []
+            }
+          ],
+          edges: [
+            { id: "e-1", source: "n-root", target: "n-opt", type: "tree", color: "#10b981" },
+            { id: "e-2", source: "n-root", target: "n-tangent", type: "tree", color: "#8b5cf6" },
+            { id: "e-3", source: "n-root", target: "n-invex", type: "tree", color: "#f59e0b" },
+            { id: "e-4", source: "n-opt", target: "n-bench", type: "tree", color: "#94a3b8" },
+            { id: "e-5", source: "n-tangent", target: "n-opt", type: "cross", color: "#3b82f6" },
+            { id: "e-6", source: "n-invex", target: "n-tangent", type: "cross", color: "#3b82f6" }
+          ]
+        },
+        {
+          id: "map-diff-games",
+          title: "Differentiable Games & Dynamics",
+          updatedAt: baseTime + 3000,
+          nodes: [
+            {
+              id: "dg-root",
+              title: "Differentiable N-Player Games",
+              color: "purple",
+              x: 80,
+              y: 220,
+              collapsed: false,
+              content:
+                "Each player $i \\in \\{1,\\dots,N\\}$ minimizes a smooth cost $f_i(x_i, x_{-i})$:\n\n" +
+                "$$\\min_{x_i \\in \\mathcal{X}_i} f_i(x_i, x_{-i})$$\n\n" +
+                "The simultaneous pseudo-gradient operator is $\\omega(x) = (\\nabla_{x_1} f_1(x), \\dots, \\nabla_{x_N} f_N(x))^T$.",
+              attachments: []
+            },
+            {
+              id: "dg-nash",
+              title: "Local Nash vs. Stackelberg Equilibria",
+              color: "blue",
+              x: 470,
+              y: 110,
+              collapsed: true,
+              content:
+                "A point $x^*$ is a **differential Nash equilibrium** if $\\omega(x^*) = 0$ and $\\nabla^2_{x_i x_i} f_i(x^*) \\succ 0$ for every player $i$.",
+              attachments: []
+            },
+            {
+              id: "dg-symplectic",
+              title: "Symplectic Gradient Adjustment (SGA)",
+              color: "green",
+              x: 470,
+              y: 310,
+              collapsed: true,
+              content:
+                "Decomposing the game Jacobian $J(x) = S(x) + A(x)$ into symmetric potential and antisymmetric Hamiltonian parts prevents rotational cycling.",
+              attachments: []
+            },
+            {
+              id: "dg-extra",
+              title: "Extragradient & Optimistic GDA",
+              color: "amber",
+              x: 860,
+              y: 210,
+              collapsed: true,
+              content:
+                "Lookahead step $x_{k+1/2} = x_k - \\eta \\omega(x_k)$ followed by $x_{k+1} = x_k - \\eta \\omega(x_{k+1/2})$ achieves linear convergence on bilinear games.",
+              attachments: []
+            }
+          ],
+          edges: [
+            { id: "dge-1", source: "dg-root", target: "dg-nash", type: "tree", color: "#2563eb" },
+            { id: "dge-2", source: "dg-root", target: "dg-symplectic", type: "tree", color: "#10b981" },
+            { id: "dge-3", source: "dg-symplectic", target: "dg-extra", type: "tree", color: "#f59e0b" }
+          ]
+        },
+        {
+          id: "map-sip",
+          title: "Semi-Infinite Programming (SIP)",
+          updatedAt: baseTime + 2000,
+          nodes: [
+            {
+              id: "sip-root",
+              title: "Semi-Infinite Programming Formulation",
+              color: "green",
+              x: 80,
+              y: 220,
+              collapsed: false,
+              content:
+                "Finite decision variables $x \\in \\mathbb{R}^n$ subject to infinitely many constraints indexed by $y \\in Y$:\n\n" +
+                "$$\\min_{x \\in \\mathbb{R}^n} f(x) \\quad \\text{s.t.} \\quad g(x, y) \\le 0,\\; \\forall y \\in Y$$",
+              attachments: []
+            },
+            {
+              id: "sip-kkt",
+              title: "Generalized KKT & Reduction Ansatz",
+              color: "blue",
+              x: 470,
+              y: 110,
+              collapsed: true,
+              content:
+                "Under the **Reduction Ansatz**, active lower-level maximizers $y_j(x)$ locally reduce SIP to a finite nonlinear program.",
+              attachments: []
+            },
+            {
+              id: "sip-exchange",
+              title: "Exchange & Outer-Approximation Methods",
+              color: "amber",
+              x: 470,
+              y: 310,
+              collapsed: true,
+              content:
+                "Iteratively solves finite subproblems over $Y_k \\subset Y$ and appends global maximizers $y_{k+1} \\in \\arg\\max_{y \\in Y} g(x_k, y)$.",
+              attachments: []
+            },
+            {
+              id: "sip-gsip",
+              title: "Generalized SIP (GSIP)",
+              color: "rose",
+              x: 860,
+              y: 210,
+              collapsed: true,
+              content:
+                "When the index set $Y(x)$ depends on the upper-level variable $x$, disjunctive structures and re-entrant corners arise.",
+              attachments: []
+            }
+          ],
+          edges: [
+            { id: "sipe-1", source: "sip-root", target: "sip-kkt", type: "tree", color: "#2563eb" },
+            { id: "sipe-2", source: "sip-root", target: "sip-exchange", type: "tree", color: "#f59e0b" },
+            { id: "sipe-3", source: "sip-kkt", target: "sip-gsip", type: "tree", color: "#f43f5e" }
+          ]
+        },
+        {
+          id: "map-research-4",
+          title: "Research Map 4",
+          updatedAt: baseTime + 1000,
+          nodes: [
+            {
+              id: "r4-root",
+              title: "Research Map 4",
+              color: "blue",
+              x: 80,
+              y: 220,
+              collapsed: false,
+              content: "Central thesis or research question. Use **+ Child** to branch concepts.",
+              attachments: []
+            },
+            {
+              id: "r4-sub1",
+              title: "Literature & Problem Formulation",
+              color: "green",
+              x: 470,
+              y: 130,
+              collapsed: true,
+              content: "Key assumptions, notation, and baseline theorems.",
+              attachments: []
+            },
+            {
+              id: "r4-sub2",
+              title: "Proposed Algorithm & Convergence",
+              color: "purple",
+              x: 470,
+              y: 320,
+              collapsed: true,
+              content: "Step-size rules, Lyapunov potential function, and complexity rates.",
+              attachments: []
+            }
+          ],
+          edges: [
+            { id: "r4e-1", source: "r4-root", target: "r4-sub1", type: "tree", color: "#10b981" },
+            { id: "r4e-2", source: "r4-root", target: "r4-sub2", type: "tree", color: "#8b5cf6" }
+          ]
+        }
+      ];
     }
 
     /* =========================================================================
@@ -1299,11 +1484,14 @@
     let pinchDistStart = 0;
     let pinchScaleStart = 1;
 
-    // Google Drive Multi-Account State
+    // Google Drive Multi-Account & Two-Way Vault State
     let driveAccounts = JSON.parse(localStorage.getItem("rectmap_drive_accounts") || "[]");
     let activeDriveEmail = localStorage.getItem("rectmap_active_drive_email") || "";
+    let deletedMapIds = new Set(JSON.parse(localStorage.getItem("rectmap_deleted_map_ids") || "[]"));
     let tokenClient = null;
     let syncDebounceTimer = null;
+    let isSyncingNow = false;
+    let cachedVaultFolderId = null;
 
     function getClientId() {
       return localStorage.getItem("rectmap_oauth_client_id") || DEFAULT_CLIENT_ID;
@@ -1333,8 +1521,10 @@
       });
     }
 
-    async function saveMapToDB(mapObj, triggerCloudSync = true) {
-      mapObj.updatedAt = Date.now();
+    async function saveMapToDB(mapObj, triggerCloudSync = true, preserveTimestamp = false) {
+      if (!preserveTimestamp) {
+        mapObj.updatedAt = Date.now();
+      }
       return new Promise((resolve, reject) => {
         const tx = db.transaction("maps", "readwrite");
         const store = tx.objectStore("maps");
@@ -1344,7 +1534,7 @@
           if (idx >= 0) maps[idx] = mapObj;
           else maps.push(mapObj);
           if (triggerCloudSync && getActiveAccount()) {
-            scheduleDriveSync();
+            scheduleDriveSync(mapObj);
           }
           resolve();
         };
@@ -1353,6 +1543,8 @@
     }
 
     async function deleteMapFromDB(mapId) {
+      deletedMapIds.add(mapId);
+      localStorage.setItem("rectmap_deleted_map_ids", JSON.stringify([...deletedMapIds]));
       return new Promise((resolve, reject) => {
         const tx = db.transaction("maps", "readwrite");
         const req = tx.objectStore("maps").delete(mapId);
@@ -1402,7 +1594,6 @@
        4. MARKDOWN + KATEX RENDERING & CANVAS DOM
        ========================================================================= */
     function renderMarkdownAndMath(rawText) {
-      // Protect LaTeX blocks before Marked parses underscores/asterisks
       const mathPlaceholders = [];
       let protectedText = (rawText || "").replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
         const idx = mathPlaceholders.length;
@@ -1472,7 +1663,6 @@
           card.classList.add("search-match");
         }
 
-        // Header
         const header = document.createElement("div");
         header.className = "node-header";
         header.innerHTML = `
@@ -1488,7 +1678,6 @@
           </div>
         `;
 
-        // Dragging via Header
         header.addEventListener("pointerdown", (e) => {
           if (e.target.closest(".node-act-btn")) return;
           e.stopPropagation();
@@ -1513,7 +1702,7 @@
           renderEdges();
         });
 
-        header.addEventListener("pointerup", async (e) => {
+        header.addEventListener("pointerup", async () => {
           if (draggingNode && draggingNode.id === node.id) {
             draggingNode = null;
             await saveMapToDB(currentMap);
@@ -1532,7 +1721,6 @@
           });
         });
 
-        // Body
         const body = document.createElement("div");
         body.className = `node-body ${node.collapsed ? "collapsed" : ""}`;
         body.innerHTML = renderMarkdownAndMath(node.content);
@@ -1559,7 +1747,6 @@
         card.appendChild(header);
         card.appendChild(body);
 
-        // Attachments Strip
         if (node.attachments && node.attachments.length > 0) {
           const attWrap = document.createElement("div");
           attWrap.className = "node-attachments";
@@ -1576,7 +1763,6 @@
           card.appendChild(attWrap);
         }
 
-        // Footer (Color Swatches + Collapse/Expand)
         const footer = document.createElement("div");
         footer.className = "node-footer";
 
@@ -1619,7 +1805,6 @@
         footer.appendChild(toggleBtn);
         card.appendChild(footer);
 
-        // Drag & Drop Files onto Card (.md, .txt, images, .pdf)
         card.addEventListener("dragover", (e) => {
           e.preventDefault();
           card.classList.add("drag-over-file");
@@ -1690,7 +1875,6 @@
           path.setAttribute("marker-end", "url(#arrow-slate)");
         }
 
-        // Invisible wider hit path for clicking to delete an edge
         const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
         hit.setAttribute("d", d);
         hit.setAttribute("fill", "none");
@@ -2091,21 +2275,53 @@
     }
 
     /* =========================================================================
-       7. VAULT & OUTLINER
+       7. VAULT MODAL & TWO-WAY CLOUD PULL / CREATE / DELETE
        ========================================================================= */
+    async function openVaultModal() {
+      renderVaultList();
+      openModal("modal-vault");
+      // Automatically pull new/updated maps from Google Drive whenever Vault opens
+      if (getActiveAccount()) {
+        await fullVaultSyncWithDrive(false);
+        renderVaultList();
+      }
+    }
+
+    async function pullVaultFromDriveManual() {
+      const acc = getActiveAccount();
+      if (!acc) {
+        closeModal("modal-vault");
+        openDriveModal();
+        showToast("Sign in with Google first to pull cloud maps");
+        return;
+      }
+      await fullVaultSyncWithDrive(true);
+      renderVaultList();
+    }
+
     function renderVaultList() {
       const list = document.getElementById("vault-maps-list");
+      const statusEl = document.getElementById("vault-cloud-status");
+      const acc = getActiveAccount();
+      if (statusEl) {
+        statusEl.textContent = acc
+          ? `Cloud Vault: ${acc.email} (${maps.length} maps)`
+          : `Local IndexedDB only (${maps.length} maps)`;
+      }
+
+      const sortedMaps = [...maps].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
       list.innerHTML = "";
-      maps.forEach((m) => {
+      sortedMaps.forEach((m) => {
         const row = document.createElement("div");
         row.className = "menu-item";
-        if (m.id === currentMap.id) row.style.borderColor = "#2563eb";
+        if (currentMap && m.id === currentMap.id) row.style.borderColor = "#2563eb";
+        const dStr = new Date(m.updatedAt || Date.now()).toLocaleDateString();
         row.innerHTML = `
-          <div style="flex:1;" onclick="switchMap('${m.id}')">
-            <div class="menu-item-title">${escapeHtml(m.title)} ${m.id === currentMap.id ? "• Active" : ""}</div>
-            <div class="menu-item-sub">${m.nodes.length} blocks • Updated ${new Date(m.updatedAt).toLocaleDateString()}</div>
+          <div style="flex:1; min-width:0;" onclick="switchMap('${m.id}')">
+            <div class="menu-item-title">${escapeHtml(m.title)} ${currentMap && m.id === currentMap.id ? "• Active" : ""}</div>
+            <div class="menu-item-sub">${m.nodes.length} blocks • Updated ${dStr}</div>
           </div>
-          ${maps.length > 1 ? `<button class="btn" onclick="removeMap('${m.id}')">🗑️</button>` : ""}
+          ${sortedMaps.length > 1 ? `<button class="btn" onclick="event.stopPropagation(); removeMap('${m.id}')">🗑️</button>` : ""}
         `;
         list.appendChild(row);
       });
@@ -2145,17 +2361,25 @@
         ],
         edges: []
       };
-      await saveMapToDB(newMap);
+      // Save locally without debounced single-map sync; immediately upload full vault + manifest
+      await saveMapToDB(newMap, false);
       await switchMap(newMap.id);
       showToast(`Created "${title}"`);
+
+      if (getActiveAccount()) {
+        await uploadSingleMapAndManifest(newMap);
+      }
     }
 
     async function removeMap(mapId) {
       await deleteMapFromDB(mapId);
-      if (currentMap.id === mapId && maps[0]) {
+      if (currentMap && currentMap.id === mapId && maps[0]) {
         await switchMap(maps[0].id);
       }
       renderVaultList();
+      if (getActiveAccount()) {
+        await deleteMapFromDriveAndUpdateManifest(mapId);
+      }
     }
 
     function renderOutliner() {
@@ -2195,7 +2419,7 @@
     }
 
     /* =========================================================================
-       8. GOOGLE DRIVE OAUTH 2.0 & MULTI-ACCOUNT SYNC
+       8. TWO-WAY GOOGLE DRIVE VAULT SYNC (PULL + PUSH + VAULT-INDEX.JSON)
        ========================================================================= */
     function getActiveAccount() {
       return driveAccounts.find((a) => a.email === activeDriveEmail) || driveAccounts[0] || null;
@@ -2203,12 +2427,24 @@
 
     function updateDriveStatusUI(state, msg) {
       const dot = document.getElementById("drive-status-dot");
+      const btnLabel = document.getElementById("drive-btn-label");
       const syncBtn = document.getElementById("btn-sync-now");
       const log = document.getElementById("drive-sync-log");
+
       dot.className = "status-dot";
-      if (state === "connected") dot.classList.add("connected");
-      if (state === "syncing") dot.classList.add("syncing");
-      if (state === "error") dot.classList.add("error");
+      if (state === "connected") {
+        dot.classList.add("connected");
+        if (btnLabel) btnLabel.textContent = "☁️ Synced";
+      } else if (state === "syncing") {
+        dot.classList.add("syncing");
+        if (btnLabel) btnLabel.textContent = "☁️ Syncing...";
+      } else if (state === "error") {
+        dot.classList.add("error");
+        if (btnLabel) btnLabel.textContent = "☁️ Re-auth";
+      } else {
+        if (btnLabel) btnLabel.textContent = "☁️ Drive Sync";
+      }
+
       if (syncBtn) syncBtn.disabled = !getActiveAccount();
       if (log && msg) log.innerHTML = msg;
     }
@@ -2265,9 +2501,10 @@
 
     function switchDriveAccount(email) {
       activeDriveEmail = email;
+      cachedVaultFolderId = null;
       localStorage.setItem("rectmap_active_drive_email", email);
       renderDriveAccounts();
-      syncNowWithDrive();
+      fullVaultSyncWithDrive(true);
     }
 
     function signOutDriveAccount(email) {
@@ -2275,21 +2512,25 @@
       localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
       if (activeDriveEmail === email) {
         activeDriveEmail = driveAccounts[0]?.email || "";
+        cachedVaultFolderId = null;
         localStorage.setItem("rectmap_active_drive_email", activeDriveEmail);
       }
       renderDriveAccounts();
       updateDriveStatusUI(driveAccounts.length ? "connected" : "offline", "Signed out.");
     }
 
-    function signInWithGoogle() {
+    function signInWithGoogle(interactive = true) {
       if (!window.google || !google.accounts || !google.accounts.oauth2) {
         updateDriveStatusUI("error", "Google Identity script still loading. Check internet and try again.");
         return;
       }
       const clientId = getClientId();
+      const existingAcc = getActiveAccount();
+
       tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: clientId,
         scope: DRIVE_SCOPE,
+        hint: existingAcc ? existingAcc.email : undefined,
         callback: async (resp) => {
           if (resp.error) {
             updateDriveStatusUI("error", `Auth error: ${resp.error}`);
@@ -2303,7 +2544,7 @@
               headers: { Authorization: `Bearer ${accessToken}` }
             });
             const uData = await uRes.json();
-            const email = uData.email || "google-user@gmail.com";
+            const email = uData.email || existingAcc?.email || "google-user@gmail.com";
 
             const existingIdx = driveAccounts.findIndex((a) => a.email === email);
             const record = { email, accessToken, expiresAt };
@@ -2311,34 +2552,44 @@
             else driveAccounts.push(record);
 
             activeDriveEmail = email;
+            cachedVaultFolderId = null;
             localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
             localStorage.setItem("rectmap_active_drive_email", email);
 
             renderDriveAccounts();
-            updateDriveStatusUI("connected", `Connected as <strong>${escapeHtml(email)}</strong>. Syncing...`);
-            await syncNowWithDrive();
+            updateDriveStatusUI("connected", `Connected as <strong>${escapeHtml(email)}</strong>. Syncing full vault...`);
+            await fullVaultSyncWithDrive(true);
+            renderVaultList();
           } catch (err) {
             updateDriveStatusUI("error", "Failed to fetch profile: " + err.message);
           }
         }
       });
-      tokenClient.requestAccessToken({ prompt: "consent" });
+
+      tokenClient.requestAccessToken({ prompt: interactive ? "consent" : "" });
     }
 
-    function scheduleDriveSync() {
+    function scheduleDriveSync(mapObj = currentMap) {
       clearTimeout(syncDebounceTimer);
       syncDebounceTimer = setTimeout(() => {
-        syncNowWithDrive();
-      }, 2500);
+        uploadSingleMapAndManifest(mapObj);
+      }, 1500);
     }
 
     async function ensureDriveFolder(token) {
-      const q = encodeURIComponent("name='RectMap_Vault' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+      if (cachedVaultFolderId) return cachedVaultFolderId;
+      const q = encodeURIComponent(
+        `name='${VAULT_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
+      );
       const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
         headers: { Authorization: `Bearer ${token}` }
       });
+      if (res.status === 401) throw new Error("TOKEN_EXPIRED");
       const data = await res.json();
-      if (data.files && data.files.length > 0) return data.files[0].id;
+      if (data.files && data.files.length > 0) {
+        cachedVaultFolderId = data.files[0].id;
+        return cachedVaultFolderId;
+      }
 
       const createRes = await fetch("https://www.googleapis.com/drive/v3/files", {
         method: "POST",
@@ -2347,85 +2598,227 @@
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          name: "RectMap_Vault",
+          name: VAULT_FOLDER_NAME,
           mimeType: "application/vnd.google-apps.folder"
         })
       });
       const created = await createRes.json();
-      return created.id;
+      cachedVaultFolderId = created.id;
+      return cachedVaultFolderId;
     }
 
-    async function syncNowWithDrive() {
+    async function listDriveVaultFiles(token, folderId) {
+      const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=200&fields=files(id,name,modifiedTime)`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (res.status === 401) throw new Error("TOKEN_EXPIRED");
+      const data = await res.json();
+      return data.files || [];
+    }
+
+    async function upsertJsonFileInDrive(token, folderId, fileName, jsonObj, existingFileId = null) {
+      const metadata = existingFileId
+        ? { name: fileName, mimeType: "application/json" }
+        : { name: fileName, parents: [folderId], mimeType: "application/json" };
+
+      const boundary = "rectmap_boundary_" + Date.now() + "_" + Math.random().toString(36).slice(2);
+      const multipartBody =
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+        JSON.stringify(metadata) +
+        `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n` +
+        JSON.stringify(jsonObj) +
+        `\r\n--${boundary}--`;
+
+      const uploadUrl = existingFileId
+        ? `https://www.googleapis.com/upload/drive/v3/files/${existingFileId}?uploadType=multipart`
+        : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+
+      const upRes = await fetch(uploadUrl, {
+        method: existingFileId ? "PATCH" : "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": `multipart/related; boundary=${boundary}`
+        },
+        body: multipartBody
+      });
+
+      if (upRes.status === 401) throw new Error("TOKEN_EXPIRED");
+      if (!upRes.ok) throw new Error(`HTTP ${upRes.status}`);
+      return await upRes.json();
+    }
+
+    async function writeVaultIndexManifest(token, folderId, existingFilesList = null) {
+      const filesList = existingFilesList || (await listDriveVaultFiles(token, folderId));
+      const indexFile = filesList.find((f) => f.name === VAULT_INDEX_FILE);
+      const manifest = {
+        version: "2.0.3",
+        updatedAt: Date.now(),
+        deletedIds: [...deletedMapIds],
+        maps: maps.map((m) => ({
+          id: m.id,
+          title: m.title,
+          updatedAt: m.updatedAt || Date.now(),
+          nodeCount: m.nodes.length
+        }))
+      };
+      await upsertJsonFileInDrive(token, folderId, VAULT_INDEX_FILE, manifest, indexFile?.id || null);
+    }
+
+    // Immediate upload of a single map (created or edited) + vault-index.json manifest
+    async function uploadSingleMapAndManifest(mapObj) {
       const acc = getActiveAccount();
-      if (!acc) return;
+      if (!acc || !mapObj) return;
       if (Date.now() > acc.expiresAt - 60000) {
-        updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh token.");
+        updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh.");
         return;
       }
 
-      updateDriveStatusUI("syncing", `Syncing <strong>${escapeHtml(currentMap.title)}</strong> with Google Drive...`);
+      updateDriveStatusUI("syncing", `Uploading <strong>${escapeHtml(mapObj.title)}</strong> to Drive...`);
       try {
         const folderId = await ensureDriveFolder(acc.accessToken);
-        const fileName = `${currentMap.id}.json`;
-        const q = encodeURIComponent(`name='${fileName}' and '${folderId}' in parents and trashed=false`);
-        const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)`, {
-          headers: { Authorization: `Bearer ${acc.accessToken}` }
-        });
-        const searchData = await searchRes.json();
-        const existingFile = searchData.files?.[0];
+        const filesList = await listDriveVaultFiles(acc.accessToken, folderId);
+        const fileName = `${mapObj.id}.json`;
+        const existing = filesList.find((f) => f.name === fileName);
 
-        if (existingFile) {
-          // Compare remote vs local timestamp
-          const remoteRes = await fetch(`https://www.googleapis.com/drive/v3/files/${existingFile.id}?alt=media`, {
+        await upsertJsonFileInDrive(acc.accessToken, folderId, fileName, mapObj, existing?.id || null);
+        await writeVaultIndexManifest(acc.accessToken, folderId, filesList);
+
+        updateDriveStatusUI(
+          "connected",
+          `Synced <strong>${escapeHtml(mapObj.title)}</strong> &amp; vault index at ${new Date().toLocaleTimeString()}`
+        );
+      } catch (err) {
+        if (err.message === "TOKEN_EXPIRED") {
+          updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh.");
+        } else {
+          updateDriveStatusUI("error", `Sync failed: ${err.message}`);
+        }
+      }
+    }
+
+    async function deleteMapFromDriveAndUpdateManifest(mapId) {
+      const acc = getActiveAccount();
+      if (!acc || Date.now() > acc.expiresAt - 60000) return;
+      try {
+        const folderId = await ensureDriveFolder(acc.accessToken);
+        const filesList = await listDriveVaultFiles(acc.accessToken, folderId);
+        const targetFile = filesList.find((f) => f.name === `${mapId}.json`);
+        if (targetFile) {
+          await fetch(`https://www.googleapis.com/drive/v3/files/${targetFile.id}`, {
+            method: "DELETE",
             headers: { Authorization: `Bearer ${acc.accessToken}` }
           });
-          if (remoteRes.ok) {
-            const remoteMap = await remoteRes.json();
-            if (remoteMap && remoteMap.updatedAt > currentMap.updatedAt + 1500) {
-              currentMap = remoteMap;
-              await saveMapToDB(currentMap, false);
-              renderAll();
-              updateDriveStatusUI("connected", `Pulled newer cloud version at ${new Date().toLocaleTimeString()}`);
-              return;
+        }
+        await writeVaultIndexManifest(acc.accessToken, folderId, filesList);
+      } catch (e) {
+        console.warn("Could not delete remote map:", e);
+      }
+    }
+
+    // Full Two-Way Vault Sync: Pulls all new/newer map-*.json from RectMap_Vault AND pushes newer local maps
+    async function fullVaultSyncWithDrive(showFeedbackToast = false) {
+      const acc = getActiveAccount();
+      if (!acc) return;
+      if (isSyncingNow) return;
+
+      if (Date.now() > acc.expiresAt - 60000) {
+        updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh.");
+        return;
+      }
+
+      isSyncingNow = true;
+      updateDriveStatusUI("syncing", "Pulling &amp; merging maps from <code>RectMap_Vault</code>...");
+
+      try {
+        const folderId = await ensureDriveFolder(acc.accessToken);
+        const filesList = await listDriveVaultFiles(acc.accessToken, folderId);
+
+        // 1. Check vault-index.json for any deleted map IDs propagated from another device
+        const indexFile = filesList.find((f) => f.name === VAULT_INDEX_FILE);
+        if (indexFile) {
+          const idxRes = await fetch(`https://www.googleapis.com/drive/v3/files/${indexFile.id}?alt=media`, {
+            headers: { Authorization: `Bearer ${acc.accessToken}` }
+          });
+          if (idxRes.ok) {
+            const manifest = await idxRes.json();
+            if (Array.isArray(manifest.deletedIds)) {
+              manifest.deletedIds.forEach((delId) => deletedMapIds.add(delId));
+              localStorage.setItem("rectmap_deleted_map_ids", JSON.stringify([...deletedMapIds]));
             }
           }
         }
 
-        // Upload / Patch local map to Drive
-        const metadata = existingFile
-          ? { name: fileName, mimeType: "application/json" }
-          : { name: fileName, parents: [folderId], mimeType: "application/json" };
+        // 2. Pull every map-*.json file in RectMap_Vault
+        const cloudMapFiles = filesList.filter((f) => f.name.startsWith("map-") && f.name.endsWith(".json"));
+        const cloudMapById = new Map();
+        let pulledCount = 0;
 
-        const boundary = "rectmap_boundary_" + Date.now();
-        const multipartBody =
-          `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
-          JSON.stringify(metadata) +
-          `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n` +
-          JSON.stringify(currentMap) +
-          `\r\n--${boundary}--`;
+        for (const fileMeta of cloudMapFiles) {
+          const mapId = fileMeta.name.replace(/\.json$/, "");
+          if (deletedMapIds.has(mapId)) continue;
 
-        const uploadUrl = existingFile
-          ? `https://www.googleapis.com/upload/drive/v3/files/${existingFile.id}?uploadType=multipart`
-          : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+          const mRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileMeta.id}?alt=media`, {
+            headers: { Authorization: `Bearer ${acc.accessToken}` }
+          });
+          if (!mRes.ok) continue;
+          const remoteMap = await mRes.json();
+          if (!remoteMap || !remoteMap.id || !Array.isArray(remoteMap.nodes)) continue;
 
-        const upRes = await fetch(uploadUrl, {
-          method: existingFile ? "PATCH" : "POST",
-          headers: {
-            Authorization: `Bearer ${acc.accessToken}`,
-            "Content-Type": `multipart/related; boundary=${boundary}`
-          },
-          body: multipartBody
-        });
+          cloudMapById.set(remoteMap.id, { fileId: fileMeta.id, data: remoteMap });
 
-        if (!upRes.ok) throw new Error(`HTTP ${upRes.status}`);
-        updateDriveStatusUI("connected", `Synced to <code>RectMap_Vault/${fileName}</code> at ${new Date().toLocaleTimeString()}`);
+          const localMap = maps.find((m) => m.id === remoteMap.id);
+          if (!localMap || (remoteMap.updatedAt || 0) > (localMap.updatedAt || 0) + 1000) {
+            await saveMapToDB(remoteMap, false, true);
+            pulledCount++;
+            if (currentMap && currentMap.id === remoteMap.id) {
+              currentMap = remoteMap;
+            }
+          }
+        }
+
+        // 3. Push any local maps that are new or newer than Google Drive
+        let pushedCount = 0;
+        for (const localMap of maps) {
+          if (deletedMapIds.has(localMap.id)) continue;
+          const remoteEntry = cloudMapById.get(localMap.id);
+          if (!remoteEntry || (localMap.updatedAt || 0) > (remoteEntry.data.updatedAt || 0) + 1000) {
+            await upsertJsonFileInDrive(
+              acc.accessToken,
+              folderId,
+              `${localMap.id}.json`,
+              localMap,
+              remoteEntry?.fileId || null
+            );
+            pushedCount++;
+          }
+        }
+
+        // 4. Update vault-index.json manifest if anything changed
+        if (pulledCount > 0 || pushedCount > 0 || !indexFile) {
+          await writeVaultIndexManifest(acc.accessToken, folderId, filesList);
+        }
+
+        renderAll();
+        const summary = `Synced ${maps.length} maps (${pulledCount} pulled, ${pushedCount} uploaded) at ${new Date().toLocaleTimeString()}`;
+        updateDriveStatusUI("connected", summary);
+        if (showFeedbackToast) {
+          showToast(pulledCount > 0 ? `Pulled ${pulledCount} map(s) from Drive` : `All ${maps.length} maps up to date`);
+        }
       } catch (err) {
-        updateDriveStatusUI("error", `Sync failed: ${err.message}`);
+        if (err.message === "TOKEN_EXPIRED") {
+          updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh.");
+        } else {
+          updateDriveStatusUI("error", `Sync error: ${err.message}`);
+        }
+      } finally {
+        isSyncingNow = false;
       }
     }
 
     /* =========================================================================
-       9. EXPORT / IMPORT (JSON, SVG, STANDALONE HTML, PDF)
+       9. EXPORT / IMPORT (JSON, MARKDOWN, SVG, STANDALONE HTML, PDF)
        ========================================================================= */
     function triggerDownload(filename, content, mime) {
       const blob = new Blob([content], { type: mime });
@@ -2451,14 +2844,28 @@
         const parsed = JSON.parse(text);
         if (!parsed.nodes || !Array.isArray(parsed.nodes)) throw new Error("Invalid RectMap JSON");
         parsed.id = parsed.id || "map-" + Date.now().toString(36);
-        await saveMapToDB(parsed);
+        deletedMapIds.delete(parsed.id);
+        await saveMapToDB(parsed, false);
         await switchMap(parsed.id);
         closeModal("modal-export");
         showToast(`Imported "${parsed.title}"`);
+        if (getActiveAccount()) {
+          await uploadSingleMapAndManifest(parsed);
+        }
       } catch (err) {
         showToast("Import error: " + err.message);
       }
       e.target.value = "";
+    }
+
+    function exportMarkdown() {
+      closeModal("modal-export");
+      const lines = [`# ${currentMap.title}\n`];
+      currentMap.nodes.forEach((n) => {
+        lines.push(`## ${n.title}\n\n${n.content}\n`);
+      });
+      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.md`, lines.join("\n"), "text/markdown");
+      showToast("Exported Markdown (.md)");
     }
 
     function exportVectorSVG() {
@@ -2555,7 +2962,6 @@
         .replace(/"/g, "&quot;");
     }
 
-    // Viewport Pan & Pinch-to-Zoom
     function setupViewportGestures() {
       const vp = document.getElementById("viewport");
 
@@ -2593,7 +2999,6 @@
         { passive: false }
       );
 
-      // Two-finger touch pinch zoom on mobile
       vp.addEventListener(
         "touchstart",
         (e) => {
@@ -2643,6 +3048,13 @@
       }
     });
 
+    // Automatically pull cloud updates whenever tab regains focus (switching between mobile & PC)
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && getActiveAccount()) {
+        fullVaultSyncWithDrive(false);
+      }
+    });
+
     /* =========================================================================
        11. INITIALIZE APPLICATION ON WINDOW LOAD
        ========================================================================= */
@@ -2651,9 +3063,11 @@
         db = await openVaultDB();
         maps = await loadAllMapsFromDB();
         if (maps.length === 0) {
-          const def = getDefaultMap();
-          await saveMapToDB(def, false);
-          maps = [def];
+          const defaults = getDefaultMaps();
+          for (const m of defaults) {
+            await saveMapToDB(m, false, true);
+          }
+          maps = defaults;
         }
         currentMap = maps[0];
         selectedNodeId = currentMap.nodes[0]?.id || null;
@@ -2667,11 +3081,20 @@
 
         const acc = getActiveAccount();
         if (acc) {
-          updateDriveStatusUI("connected", `Connected as <strong>${escapeHtml(acc.email)}</strong>`);
+          if (Date.now() < acc.expiresAt - 60000) {
+            updateDriveStatusUI("connected", `Connected as <strong>${escapeHtml(acc.email)}</strong>`);
+            await fullVaultSyncWithDrive(false);
+          } else {
+            updateDriveStatusUI(
+              "error",
+              `Saved account <strong>${escapeHtml(acc.email)}</strong> — tap <strong>Sign in with Google</strong> to resume sync.`
+            );
+          }
         }
       } catch (err) {
         console.error("RectMap init error:", err);
-        currentMap = getDefaultMap();
+        maps = getDefaultMaps();
+        currentMap = maps[0];
         renderAll();
       }
     };

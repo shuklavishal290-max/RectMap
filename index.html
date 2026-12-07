@@ -293,6 +293,12 @@
     .node-card.selected {
       box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.34), var(--shadow-lg);
       z-index: 20;
+      cursor: grab;
+    }
+
+    .node-card.selected .node-body {
+      touch-action: none;
+      cursor: grab;
     }
 
     .node-card.dragging-card {
@@ -2181,13 +2187,6 @@
           card.classList.add("search-match");
         }
 
-        // One-tap anywhere on the card selects it immediately (adds .selected ring)
-        card.addEventListener("pointerdown", () => {
-          if (selectedNodeId !== node.id) {
-            selectNode(node.id);
-          }
-        });
-
         // Card Header (Dedicated Touch & Mouse Drag Handle with ⠿ grip)
         const header = document.createElement("div");
         header.className = "node-header";
@@ -2207,17 +2206,41 @@
           </div>
         `;
 
-        // Unified Touch + Mouse Header Drag Start
-        const startHeaderDrag = (clientX, clientY, e) => {
-          if (e.target.closest(".node-act-btn")) return;
-          e.stopPropagation();
-          if (e.cancelable) e.preventDefault();
-
-          selectNode(node.id);
+        // Unified Touch + Mouse Drag Start (works immediately on Header OR anywhere on a Selected Card)
+        const beginCardDrag = (clientX, clientY, e, allowSelectOnly = false) => {
+          if (e.target.closest("button, input, textarea, select, a, .node-resize-handle, .swatch, .att-chip, .card-pdf-shell")) {
+            return;
+          }
           if (linkMode) {
+            e.stopPropagation();
+            selectNode(node.id);
             handleLinkClick(node.id);
             return;
           }
+
+          const wasAlreadySelected = selectedNodeId === node.id;
+          selectNode(node.id);
+
+          // If tapping an unselected card body (not header), select it immediately and prepare drag
+          // without replacing the DOM mid-gesture so drag works seamlessly right away!
+          if (allowSelectOnly && !wasAlreadySelected) {
+            activeCardDrag = {
+              node,
+              cardEl: card,
+              startClientX: clientX,
+              startClientY: clientY,
+              origX: node.x,
+              origY: node.y,
+              moved: false,
+              pendingExpandOnTap: node.collapsed
+            };
+            card.classList.add("dragging-card");
+            e.stopPropagation();
+            return;
+          }
+
+          e.stopPropagation();
+          if (e.cancelable) e.preventDefault();
 
           activeCardDrag = {
             node,
@@ -2226,21 +2249,37 @@
             startClientY: clientY,
             origX: node.x,
             origY: node.y,
-            moved: false
+            moved: false,
+            pendingExpandOnTap: allowSelectOnly && node.collapsed
           };
           card.classList.add("dragging-card");
         };
 
         header.addEventListener("mousedown", (e) => {
           if (e.button !== 0) return;
-          startHeaderDrag(e.clientX, e.clientY, e);
+          beginCardDrag(e.clientX, e.clientY, e, false);
         });
 
         header.addEventListener(
           "touchstart",
           (e) => {
             if (e.touches.length !== 1) return;
-            startHeaderDrag(e.touches[0].clientX, e.touches[0].clientY, e);
+            beginCardDrag(e.touches[0].clientX, e.touches[0].clientY, e, false);
+          },
+          { passive: false }
+        );
+
+        // Allow dragging from anywhere on a selected card (or tap-to-select then drag)
+        card.addEventListener("mousedown", (e) => {
+          if (e.button !== 0 || e.target.closest(".node-header")) return;
+          beginCardDrag(e.clientX, e.clientY, e, true);
+        });
+
+        card.addEventListener(
+          "touchstart",
+          (e) => {
+            if (e.touches.length !== 1 || e.target.closest(".node-header")) return;
+            beginCardDrag(e.touches[0].clientX, e.touches[0].clientY, e, true);
           },
           { passive: false }
         );
@@ -2288,22 +2327,6 @@
         const body = document.createElement("div");
         body.className = `node-body ${node.collapsed ? "collapsed" : ""}`;
         body.innerHTML = renderMarkdownAndMath(node.content);
-
-        // One-tap selects card; if already selected and collapsed, expands it
-        body.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const wasAlreadySelected = selectedNodeId === node.id;
-          selectNode(node.id);
-          if (linkMode) {
-            handleLinkClick(node.id);
-            return;
-          }
-          if (node.collapsed && wasAlreadySelected) {
-            node.collapsed = false;
-            saveMapToDB(currentMap);
-            renderAll();
-          }
-        });
 
         body.addEventListener("dblclick", (e) => {
           e.stopPropagation();
@@ -3182,26 +3205,71 @@
         }
       });
 
+      // Group outgoing and incoming edges per node so parallel arrows fan out cleanly without overlapping
+      const outgoingByNode = new Map();
+      const incomingByNode = new Map();
+      currentMap.edges.forEach((edge) => {
+        const s = nodeMap.get(edge.source);
+        const t = nodeMap.get(edge.target);
+        if (!s || !t) return;
+        if (!outgoingByNode.has(edge.source)) outgoingByNode.set(edge.source, []);
+        if (!incomingByNode.has(edge.target)) incomingByNode.set(edge.target, []);
+        outgoingByNode.get(edge.source).push({ edge, otherY: t.y + t.h / 2, otherX: t.x + t.w / 2 });
+        incomingByNode.get(edge.target).push({ edge, otherY: s.y + s.h / 2, otherX: s.x + s.w / 2 });
+      });
+
+      outgoingByNode.forEach((list) => list.sort((a, b) => a.otherY - b.otherY || a.otherX - b.otherX));
+      incomingByNode.forEach((list) => list.sort((a, b) => a.otherY - b.otherY || a.otherX - b.otherX));
+
       currentMap.edges.forEach((edge) => {
         const s = nodeMap.get(edge.source);
         const t = nodeMap.get(edge.target);
         if (!s || !t) return;
 
+        const outList = outgoingByNode.get(edge.source) || [];
+        const inList = incomingByNode.get(edge.target) || [];
+        const outIdx = Math.max(0, outList.findIndex((item) => item.edge.id === edge.id));
+        const inIdx = Math.max(0, inList.findIndex((item) => item.edge.id === edge.id));
+
+        const outOffsetRatio = outList.length > 1 ? (outIdx + 1) / (outList.length + 1) : 0.5;
+        const inOffsetRatio = inList.length > 1 ? (inIdx + 1) / (inList.length + 1) : 0.5;
+
         let d = "";
-        if (edge.type === "cross") {
-          const sx = s.x + s.w / 2;
-          const sy = s.y;
-          const tx = t.x + t.w / 2;
-          const ty = t.y + t.h;
-          const midY = (sy + ty) / 2;
-          d = `M ${sx} ${sy} C ${sx} ${midY}, ${tx} ${midY}, ${tx} ${ty}`;
+        const goesRight = t.x >= s.x + s.w * 0.45;
+        const goesLeft = t.x + t.w <= s.x + s.w * 0.55;
+
+        if (edge.type === "cross" && !goesRight && !goesLeft) {
+          // Vertical / same-column cross-link routed through open channel outside card interior
+          const sCenterY = s.y + s.h / 2;
+          const tCenterY = t.y + t.h / 2;
+          const goDown = tCenterY >= sCenterY;
+          const sx = s.x + s.w * (0.25 + 0.5 * outOffsetRatio);
+          const sy = goDown ? s.y + s.h : s.y;
+          const tx = t.x + t.w * (0.25 + 0.5 * inOffsetRatio);
+          const ty = goDown ? t.y : t.y + t.h;
+          const spanY = Math.max(36, Math.abs(ty - sy) * 0.45);
+          const c1y = goDown ? sy + spanY : sy - spanY;
+          const c2y = goDown ? ty - spanY : ty + spanY;
+          d = `M ${sx} ${sy} C ${sx} ${c1y}, ${tx} ${c2y}, ${tx} ${ty}`;
+        } else if (goesLeft) {
+          // Backward edge routed cleanly around top/bottom margin channel to avoid cutting through boxes
+          const sx = s.x;
+          const sy = s.y + s.h * (0.2 + 0.6 * outOffsetRatio);
+          const tx = t.x + t.w;
+          const ty = t.y + t.h * (0.2 + 0.6 * inOffsetRatio);
+          const loopOut = 48 + outIdx * 12;
+          d = `M ${sx} ${sy} C ${sx - loopOut} ${sy}, ${tx + loopOut} ${ty}, ${tx} ${ty}`;
         } else {
+          // Standard left-to-right flow with distributed vertical ports & lane stagger
           const sx = s.x + s.w;
-          const sy = s.y + s.h / 2;
+          const sy = s.y + s.h * (0.18 + 0.64 * outOffsetRatio);
           const tx = t.x;
-          const ty = t.y + t.h / 2;
-          const dx = Math.max(60, Math.abs(tx - sx) * 0.45);
-          d = `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`;
+          const ty = t.y + t.h * (0.18 + 0.64 * inOffsetRatio);
+          const gapX = Math.max(40, tx - sx);
+          const laneBias = (outIdx - (outList.length - 1) / 2) * 14;
+          const c1x = sx + gapX * 0.45 + laneBias;
+          const c2x = tx - gapX * 0.45 + laneBias;
+          d = `M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ty}, ${tx} ${ty}`;
         }
 
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -3403,78 +3471,220 @@
       if (!currentMap || currentMap.nodes.length === 0) return;
       pushHistory();
 
-      const targets = new Set(currentMap.edges.filter((e) => e.type === "tree").map((e) => e.target));
-      const roots = currentMap.nodes.filter((n) => !targets.has(n.id));
-      const root = roots[0] || currentMap.nodes[0];
+      // Measure actual rendered dimensions of every card (including resized PDF rectangles)
+      const dims = new Map();
+      currentMap.nodes.forEach((n) => {
+        const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
+        dims.set(n.id, {
+          w: (el && el.offsetWidth) || n.width || 340,
+          h: (el && el.offsetHeight) || n.height || (n.collapsed ? 155 : 220)
+        });
+      });
 
-      const childrenOf = (id) =>
-        currentMap.edges
-          .filter((e) => e.type === "tree" && e.source === id)
-          .map((e) => currentMap.nodes.find((n) => n.id === e.target))
-          .filter(Boolean);
+      const nodeIds = currentMap.nodes.map((n) => n.id);
+      const nodeById = new Map(currentMap.nodes.map((n) => [n.id, n]));
 
-      const visited = new Set();
+      // Build adjacency (prioritize tree edges, include cross-links for crossing minimization)
+      const treeOut = new Map(nodeIds.map((id) => [id, []]));
+      const treeIn = new Map(nodeIds.map((id) => [id, []]));
+      const allOut = new Map(nodeIds.map((id) => [id, []]));
+      const allIn = new Map(nodeIds.map((id) => [id, []]));
 
-      if (mode === "horizontal") {
-        let rowY = 120;
-        function placeH(node, depth) {
-          visited.add(node.id);
-          const kids = childrenOf(node.id).filter((k) => !visited.has(k.id));
-          if (kids.length === 0) {
-            node.x = 80 + depth * 430;
-            node.y = rowY;
-            rowY += 230;
-          } else {
-            const startY = rowY;
-            kids.forEach((k) => placeH(k, depth + 1));
-            const endY = rowY - 230;
-            node.x = 80 + depth * 430;
-            node.y = Math.round((startY + endY) / 2);
-          }
+      currentMap.edges.forEach((e) => {
+        if (!nodeById.has(e.source) || !nodeById.has(e.target) || e.source === e.target) return;
+        allOut.get(e.source).push(e.target);
+        allIn.get(e.target).push(e.source);
+        if (e.type !== "cross") {
+          treeOut.get(e.source).push(e.target);
+          treeIn.get(e.target).push(e.source);
         }
-        placeH(root, 0);
-        currentMap.nodes.forEach((n) => {
-          if (!visited.has(n.id)) {
-            n.x = 80;
-            n.y = rowY;
-            rowY += 230;
+      });
+
+      // 1. Cycle-safe Longest-Path Layer Assignment so all edges flow forward without backward clashes
+      const layerOf = new Map();
+      const roots = nodeIds.filter((id) => treeIn.get(id).length === 0);
+      if (roots.length === 0 && nodeIds.length > 0) roots.push(nodeIds[0]);
+
+      const queue = [];
+      roots.forEach((rId) => {
+        layerOf.set(rId, 0);
+        queue.push(rId);
+      });
+
+      let guard = 0;
+      const maxSteps = nodeIds.length * nodeIds.length + 20;
+      while (queue.length > 0 && guard++ < maxSteps) {
+        const u = queue.shift();
+        const uLayer = layerOf.get(u) || 0;
+        const nextTargets = treeOut.get(u).length > 0 ? treeOut.get(u) : [];
+        nextTargets.forEach((v) => {
+          const candidate = uLayer + 1;
+          if (!layerOf.has(v) || (candidate > layerOf.get(v) && candidate < nodeIds.length)) {
+            layerOf.set(v, candidate);
+            queue.push(v);
           }
         });
-      } else if (mode === "vertical") {
-        let colX = 80;
-        function placeV(node, depth) {
-          visited.add(node.id);
-          const kids = childrenOf(node.id).filter((k) => !visited.has(k.id));
-          if (kids.length === 0) {
-            node.x = colX;
-            node.y = 120 + depth * 270;
-            colX += 400;
+      }
+
+      // Assign any disconnected or cross-only nodes cleanly
+      nodeIds.forEach((id) => {
+        if (!layerOf.has(id)) {
+          const parents = allIn.get(id).filter((p) => layerOf.has(p));
+          if (parents.length > 0) {
+            layerOf.set(id, Math.max(...parents.map((p) => layerOf.get(p))) + 1);
           } else {
-            const startX = colX;
-            kids.forEach((k) => placeV(k, depth + 1));
-            const endX = colX - 400;
-            node.x = Math.round((startX + endX) / 2);
-            node.y = 120 + depth * 270;
+            layerOf.set(id, 0);
           }
         }
-        placeV(root, 0);
+      });
+
+      // Group nodes into depth layers
+      const maxLayer = Math.max(0, ...layerOf.values());
+      const layers = Array.from({ length: maxLayer + 1 }, () => []);
+      nodeIds.forEach((id) => {
+        layers[layerOf.get(id)].push(id);
+      });
+
+      // Initial deterministic order by current Y/X
+      layers.forEach((layer) => {
+        layer.sort((a, b) => (nodeById.get(a).y - nodeById.get(b).y) || (nodeById.get(a).x - nodeById.get(b).x));
+      });
+
+      // 2. Barycenter Crossing-Minimization Sweep (4 forward + backward passes)
+      const orderIndex = new Map();
+      const refreshOrderIndex = () => {
+        layers.forEach((layer) => layer.forEach((id, idx) => orderIndex.set(id, idx)));
+      };
+      refreshOrderIndex();
+
+      for (let pass = 0; pass < 4; pass++) {
+        // Forward sweep (layer 1 -> maxLayer)
+        for (let l = 1; l <= maxLayer; l++) {
+          layers[l].sort((a, b) => {
+            const pA = allIn.get(a).filter((p) => orderIndex.has(p));
+            const pB = allIn.get(b).filter((p) => orderIndex.has(p));
+            const baryA = pA.length ? pA.reduce((s, p) => s + orderIndex.get(p), 0) / pA.length : orderIndex.get(a);
+            const baryB = pB.length ? pB.reduce((s, p) => s + orderIndex.get(p), 0) / pB.length : orderIndex.get(b);
+            return baryA - baryB;
+          });
+          refreshOrderIndex();
+        }
+        // Backward sweep (maxLayer - 1 -> 0)
+        for (let l = maxLayer - 1; l >= 0; l--) {
+          layers[l].sort((a, b) => {
+            const cA = allOut.get(a).filter((c) => orderIndex.has(c));
+            const cB = allOut.get(b).filter((c) => orderIndex.has(c));
+            const baryA = cA.length ? cA.reduce((s, c) => s + orderIndex.get(c), 0) / cA.length : orderIndex.get(a);
+            const baryB = cB.length ? cB.reduce((s, c) => s + orderIndex.get(c), 0) / cB.length : orderIndex.get(b);
+            return baryA - baryB;
+          });
+          refreshOrderIndex();
+        }
+      }
+
+      const GAP_X = 110;
+      const GAP_Y = 44;
+
+      if (mode === "horizontal") {
+        // Compute max card width per column so large PDF blocks never overlap adjacent columns
+        const colWidths = layers.map((layer) =>
+          Math.max(340, ...layer.map((id) => dims.get(id).w))
+        );
+        const colX = [];
+        let curX = 80;
+        for (let l = 0; l <= maxLayer; l++) {
+          colX[l] = curX;
+          curX += colWidths[l] + GAP_X;
+        }
+
+        // Compute stacked height per column and vertically center shorter columns relative to tallest
+        const colTotalHeights = layers.map((layer) =>
+          layer.reduce((sum, id) => sum + dims.get(id).h, 0) + Math.max(0, layer.length - 1) * GAP_Y
+        );
+        const maxColHeight = Math.max(...colTotalHeights);
+
+        layers.forEach((layer, l) => {
+          let curY = 120 + Math.max(0, (maxColHeight - colTotalHeights[l]) / 2);
+          layer.forEach((id) => {
+            const n = nodeById.get(id);
+            n.x = Math.round(colX[l]);
+            n.y = Math.round(curY);
+            curY += dims.get(id).h + GAP_Y;
+          });
+        });
+
+        // Barycenter vertical refinement pass (aligns parent Y with children's average Y without overlap)
+        for (let l = maxLayer - 1; l >= 0; l--) {
+          const layer = layers[l];
+          const desiredY = layer.map((id) => {
+            const kids = treeOut.get(id).filter((k) => nodeById.has(k));
+            if (kids.length === 0) return nodeById.get(id).y;
+            const avgCenterY =
+              kids.reduce((s, k) => s + nodeById.get(k).y + dims.get(k).h / 2, 0) / kids.length;
+            return Math.round(avgCenterY - dims.get(id).h / 2);
+          });
+
+          let minAllowedY = 110;
+          layer.forEach((id, idx) => {
+            const n = nodeById.get(id);
+            n.y = Math.max(minAllowedY, desiredY[idx]);
+            minAllowedY = n.y + dims.get(id).h + GAP_Y;
+          });
+        }
+      } else if (mode === "vertical") {
+        const rowHeights = layers.map((layer) =>
+          Math.max(180, ...layer.map((id) => dims.get(id).h))
+        );
+        const rowY = [];
+        let curY = 120;
+        for (let l = 0; l <= maxLayer; l++) {
+          rowY[l] = curY;
+          curY += rowHeights[l] + GAP_Y + 36;
+        }
+
+        const rowTotalWidths = layers.map((layer) =>
+          layer.reduce((sum, id) => sum + dims.get(id).w, 0) + Math.max(0, layer.length - 1) * GAP_X
+        );
+        const maxRowWidth = Math.max(...rowTotalWidths);
+
+        layers.forEach((layer, l) => {
+          let curX = 80 + Math.max(0, (maxRowWidth - rowTotalWidths[l]) / 2);
+          layer.forEach((id) => {
+            const n = nodeById.get(id);
+            n.x = Math.round(curX);
+            n.y = Math.round(rowY[l]);
+            curX += dims.get(id).w + GAP_X;
+          });
+        });
       } else if (mode === "radial") {
-        root.x = 540;
-        root.y = 390;
-        visited.add(root.id);
-        const others = currentMap.nodes.filter((n) => n.id !== root.id);
-        const radius = 470;
-        others.forEach((n, i) => {
-          const angle = (2 * Math.PI * i) / Math.max(1, others.length);
-          n.x = Math.round(root.x + radius * Math.cos(angle));
-          n.y = Math.round(root.y + radius * Math.sin(angle));
+        const centerX = 620;
+        const centerY = 460;
+        let ringRadius = 0;
+        layers.forEach((layer, l) => {
+          if (l === 0 && layer.length === 1) {
+            const rootNode = nodeById.get(layer[0]);
+            rootNode.x = centerX;
+            rootNode.y = centerY;
+            ringRadius = Math.max(440, dims.get(layer[0]).w + 150);
+          } else {
+            const maxDim = Math.max(...layer.map((id) => Math.max(dims.get(id).w, dims.get(id).h)));
+            const circumferenceNeeded = layer.length * (maxDim + 60);
+            ringRadius = Math.max(ringRadius, Math.round(circumferenceNeeded / (2 * Math.PI)));
+            layer.forEach((id, idx) => {
+              const angle = (2 * Math.PI * idx) / Math.max(1, layer.length) - Math.PI / 2;
+              const n = nodeById.get(id);
+              n.x = Math.round(centerX + ringRadius * Math.cos(angle));
+              n.y = Math.round(centerY + ringRadius * Math.sin(angle));
+            });
+            ringRadius += maxDim + 130;
+          }
         });
       }
 
       await saveMapToDB(currentMap);
       renderAll();
       fitView();
-      showToast(`Applied ${mode} layout`);
+      showToast(`Applied clash-free ${mode} layout`);
     }
 
     function adjustZoom(delta) {
@@ -5241,6 +5451,10 @@
           dragRef.cardEl.classList.remove("dragging-card");
           if (dragRef.moved) {
             await saveMapToDB(currentMap);
+          } else if (dragRef.pendingExpandOnTap) {
+            dragRef.node.collapsed = false;
+            await saveMapToDB(currentMap);
+            renderAll();
           }
         }
 

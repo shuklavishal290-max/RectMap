@@ -7,20 +7,20 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="RectMap" />
-  <title>RectMap v2.0.3 — Research Mind Map, Interactive PDF &amp; LaTeX Vault</title>
+  <title>RectMap V2.0.3 — Interactive Mind Map, Resizable PDF Reader &amp; LaTeX Vault</title>
 
-  <!-- Inline Web App Manifest for Android / Desktop PWA Install -->
-  <link rel="manifest" href='data:application/manifest+json,{"name":"RectMap v2.0.3","short_name":"RectMap","start_url":".","display":"standalone","background_color":"#f8fafc","theme_color":"#0f172a","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 192 192%27%3E%3Crect width=%27192%27 height=%27192%27 rx=%2740%27 fill=%27%230f172a%27/%3E%3Crect x=%2734%27 y=%2744%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%233b82f6%27/%3E%3Crect x=%27106%27 y=%2732%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%2310b981%27/%3E%3Crect x=%27106%27 y=%27108%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%238b5cf6%27/%3E%3Cpath d=%27M86 65 C96 65 96 53 106 53 M86 65 C96 65 96 129 106 129%27 stroke=%27%2394a3b8%27 stroke-width=%275%27 fill=%27none%27/%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}' />
+  <!-- Inline PWA Manifest -->
+  <link rel="manifest" href='data:application/manifest+json,{"name":"RectMap V2.0.3","short_name":"RectMap","start_url":".","display":"standalone","background_color":"#f8fafc","theme_color":"#0f172a","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 192 192%27%3E%3Crect width=%27192%27 height=%27192%27 rx=%2740%27 fill=%27%230f172a%27/%3E%3Crect x=%2734%27 y=%2744%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%233b82f6%27/%3E%3Crect x=%27106%27 y=%2732%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%2310b981%27/%3E%3Crect x=%27106%27 y=%27108%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%238b5cf6%27/%3E%3Cpath d=%27M86 65 C96 65 96 53 106 53 M86 65 C96 65 96 129 106 129%27 stroke=%27%2394a3b8%27 stroke-width=%275%27 fill=%27none%27/%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}' />
 
-  <!-- KaTeX 0.16.11 & Marked.js for fast Markdown + LaTeX rendering -->
+  <!-- KaTeX 0.16.11 & Marked.js 12 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 
-  <!-- PDF.js 3.11.174 for In-Rectangle Interactive PDF Rendering & Text Search -->
+  <!-- PDF.js 3.11.174 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
 
-  <!-- Google Identity Services for OAuth 2.0 Google Drive Sync -->
+  <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 
   <style>
@@ -34,15 +34,9 @@
       --text-primary: #0f172a;
       --text-secondary: #475569;
       --text-muted: #64748b;
-      --accent-blue: #2563eb;
-      --accent-green: #10b981;
-      --accent-purple: #8b5cf6;
-      --accent-amber: #f59e0b;
-      --accent-rose: #f43f5e;
-      --accent-slate: #334155;
       --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
-      --shadow-md: 0 8px 24px -4px rgba(15, 23, 42, 0.10), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
-      --shadow-lg: 0 20px 45px -10px rgba(15, 23, 42, 0.22);
+      --shadow-md: 0 10px 26px -4px rgba(15, 23, 42, 0.11), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
+      --shadow-lg: 0 22px 48px -10px rgba(15, 23, 42, 0.24);
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, monospace;
     }
@@ -64,7 +58,9 @@
       user-select: none;
     }
 
-    /* Infinite Dot-Grid Canvas */
+    /* =========================================================================
+       INFINITE DOT-GRID CANVAS
+       ========================================================================= */
     #viewport {
       position: fixed;
       inset: 0;
@@ -76,9 +72,7 @@
       cursor: grab;
     }
 
-    #viewport.grabbing {
-      cursor: grabbing;
-    }
+    #viewport.grabbing { cursor: grabbing; }
 
     #viewport.canvas-drag-over {
       outline: 3px dashed #2563eb;
@@ -98,8 +92,8 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 16000px;
-      height: 16000px;
+      width: 20000px;
+      height: 20000px;
       pointer-events: none;
       overflow: visible;
     }
@@ -109,7 +103,9 @@
       cursor: pointer;
     }
 
-    /* Top Floating Header & Scrollable Action Toolbar */
+    /* =========================================================================
+       TOP CHROME & SCROLLABLE TOOLBAR
+       ========================================================================= */
     .top-chrome {
       position: fixed;
       top: 10px;
@@ -126,7 +122,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      background: rgba(255, 255, 255, 0.95);
+      background: rgba(255, 255, 255, 0.96);
       backdrop-filter: blur(12px);
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -140,9 +136,7 @@
       width: fit-content;
     }
 
-    .toolbar-row::-webkit-scrollbar {
-      display: none;
-    }
+    .toolbar-row::-webkit-scrollbar { display: none; }
 
     .brand-pill {
       display: inline-flex;
@@ -195,83 +189,30 @@
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
-      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+      transition: background 0.14s, border-color 0.14s, transform 0.1s;
     }
 
-    .btn:hover {
-      background: #f8fafc;
-      border-color: var(--border-strong);
-    }
+    .btn:hover { background: #f8fafc; border-color: var(--border-strong); }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.52; cursor: not-allowed; }
 
-    .btn:active {
-      transform: scale(0.97);
-    }
+    .btn-dark { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .btn-dark:hover { background: #1e293b; }
 
-    .btn:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
+    .btn-blue { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .btn-blue:hover { background: #1d4ed8; }
 
-    .btn-dark {
-      background: #0f172a;
-      color: #ffffff;
-      border-color: #0f172a;
-    }
+    .btn-drive { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .btn-drive:hover { background: #dbeafe; }
 
-    .btn-dark:hover {
-      background: #1e293b;
-    }
+    .btn-import { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+    .btn-import:hover { background: #ede9fe; }
 
-    .btn-blue {
-      background: #2563eb;
-      color: #ffffff;
-      border-color: #2563eb;
-    }
+    .btn-export { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .btn-export:hover { background: #d1fae5; }
 
-    .btn-blue:hover {
-      background: #1d4ed8;
-    }
-
-    .btn-drive {
-      background: #eff6ff;
-      color: #1d4ed8;
-      border-color: #bfdbfe;
-    }
-
-    .btn-drive:hover {
-      background: #dbeafe;
-    }
-
-    .btn-export {
-      background: #ecfdf5;
-      color: #047857;
-      border-color: #a7f3d0;
-    }
-
-    .btn-export:hover {
-      background: #d1fae5;
-    }
-
-    .btn-import {
-      background: #f5f3ff;
-      color: #6d28d9;
-      border-color: #ddd6fe;
-    }
-
-    .btn-import:hover {
-      background: #ede9fe;
-    }
-
-    .btn-active {
-      background: #fef3c7;
-      color: #b45309;
-      border-color: #fcd34d;
-    }
-
-    .btn-icon {
-      width: 32px;
-      padding: 0;
-    }
+    .btn-active { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
+    .btn-icon { width: 32px; padding: 0; }
 
     .status-dot {
       width: 8px;
@@ -281,20 +222,9 @@
       display: inline-block;
       flex-shrink: 0;
     }
-
-    .status-dot.connected {
-      background: #10b981;
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
-    }
-
-    .status-dot.syncing {
-      background: #3b82f6;
-      animation: pulse 1s infinite;
-    }
-
-    .status-dot.error {
-      background: #ef4444;
-    }
+    .status-dot.connected { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22); }
+    .status-dot.syncing { background: #3b82f6; animation: pulse 1s infinite; }
+    .status-dot.error { background: #ef4444; }
 
     @keyframes pulse {
       0%, 100% { opacity: 1; }
@@ -319,35 +249,35 @@
       outline: none;
       font-size: 12.5px;
       color: var(--text-primary);
-      width: 145px;
+      width: 155px;
       font-family: inherit;
     }
 
-    /* Rectangular Mind Map Nodes */
+    /* =========================================================================
+       CORNER-RESIZABLE RECTANGULAR MIND MAP CARDS
+       ========================================================================= */
     .node-card {
       position: absolute;
-      width: 330px;
+      min-width: 280px;
+      min-height: 120px;
       background: #ffffff;
       border: 1.5px solid var(--border-strong);
       border-radius: 14px;
       box-shadow: var(--shadow-md);
       display: flex;
       flex-direction: column;
-      transition: box-shadow 0.18s, border-color 0.18s, width 0.18s;
+      transition: box-shadow 0.16s, border-color 0.16s;
       touch-action: none;
-    }
-
-    .node-card.has-pdf-expanded {
-      width: 460px;
+      overflow: hidden;
     }
 
     .node-card.selected {
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22), var(--shadow-lg);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.24), var(--shadow-lg);
       z-index: 20;
     }
 
     .node-card.search-match {
-      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45), var(--shadow-lg);
+      box-shadow: 0 0 0 3.5px rgba(245, 158, 11, 0.55), var(--shadow-lg);
     }
 
     .node-card.link-source {
@@ -360,7 +290,7 @@
       background: #eff6ff;
     }
 
-    /* Node Color Themes */
+    /* Accent Themes */
     .node-card[data-color="blue"] { border-color: #93c5fd; }
     .node-card[data-color="blue"] .node-header { background: #eff6ff; border-bottom-color: #dbeafe; }
     .node-card[data-color="blue"] .node-dot { background: #2563eb; }
@@ -389,16 +319,14 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 9px 12px;
+      gap: 6px;
+      padding: 8px 11px;
       border-bottom: 1px solid var(--border);
-      border-radius: 12.5px 12.5px 0 0;
       cursor: grab;
+      flex-shrink: 0;
     }
 
-    .node-header:active {
-      cursor: grabbing;
-    }
+    .node-header:active { cursor: grabbing; }
 
     .node-title-wrap {
       display: flex;
@@ -451,19 +379,29 @@
       color: var(--text-primary);
     }
 
+    .node-scroll-content {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
     .node-body {
-      padding: 11px 13px;
+      padding: 10px 13px;
       font-size: 12.5px;
       line-height: 1.55;
       color: #1e293b;
       position: relative;
-      overflow: hidden;
       user-select: text;
       cursor: pointer;
+      flex-shrink: 0;
     }
 
     .node-body.collapsed {
-      max-height: 132px;
+      max-height: 128px;
+      overflow: hidden;
     }
 
     .node-body.collapsed::after {
@@ -472,7 +410,7 @@
       left: 0;
       right: 0;
       bottom: 0;
-      height: 34px;
+      height: 32px;
       background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0.96));
       pointer-events: none;
     }
@@ -507,28 +445,36 @@
       padding: 4px 6px;
       text-align: left;
     }
-    .node-body th {
-      background: #f8fafc;
+    .node-body th { background: #f8fafc; font-weight: 600; }
+    .katex-display { margin: 6px 0 !important; overflow-x: auto; overflow-y: hidden; }
+
+    .search-pdf-hit-badge {
+      margin: 0 12px 8px 12px;
+      padding: 5px 9px;
+      border-radius: 8px;
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      font-size: 11px;
       font-weight: 600;
-    }
-    .katex-display {
-      margin: 6px 0 !important;
-      overflow-x: auto;
-      overflow-y: hidden;
+      cursor: pointer;
     }
 
     /* =========================================================================
-       IN-RECTANGLE INTERACTIVE PDF VIEWER
+       IN-RECTANGLE INTERACTIVE PDF READER, TOC INDEX & ANNOTATIONS
        ========================================================================= */
     .card-pdf-shell {
-      margin: 0 12px 10px 12px;
+      margin: 0 11px 10px 11px;
       border: 1px solid #cbd5e1;
       border-radius: 10px;
       background: #0f172a;
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      flex: 1;
+      min-height: 240px;
       user-select: text;
+      position: relative;
     }
 
     .card-pdf-toolbar {
@@ -542,12 +488,14 @@
       color: #f8fafc;
       font-size: 11px;
       border-bottom: 1px solid #334155;
+      flex-shrink: 0;
     }
 
     .card-pdf-controls {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
+      flex-wrap: wrap;
     }
 
     .pdf-mini-btn {
@@ -555,45 +503,90 @@
       color: #f8fafc;
       border: 1px solid #475569;
       border-radius: 5px;
-      padding: 2px 7px;
+      padding: 2px 6px;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
     }
 
-    .pdf-mini-btn:hover {
-      background: #475569;
+    .pdf-mini-btn:hover { background: #475569; }
+    .pdf-mini-btn.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .pdf-mini-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .pdf-page-input {
+      width: 38px;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      text-align: center;
+      font-size: 11px;
+      padding: 1px 2px;
+      font-family: inherit;
     }
 
-    .pdf-mini-btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
+    .card-pdf-drawer {
+      background: #1e293b;
+      color: #f8fafc;
+      border-bottom: 1px solid #334155;
+      padding: 7px 9px;
+      font-size: 11.5px;
+      max-height: 150px;
+      overflow-y: auto;
+      flex-shrink: 0;
     }
 
     .card-pdf-search-bar {
       display: flex;
       align-items: center;
       gap: 5px;
-      padding: 5px 8px;
-      background: #0f172a;
-      border-bottom: 1px solid #334155;
     }
 
     .card-pdf-search-bar input {
       flex: 1;
       min-width: 0;
-      background: #1e293b;
+      background: #0f172a;
       border: 1px solid #475569;
       color: #f8fafc;
       border-radius: 5px;
-      padding: 3px 7px;
+      padding: 4px 7px;
       font-size: 11px;
       outline: none;
     }
 
+    .toc-item-btn {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: #e2e8f0;
+      padding: 4px 6px;
+      border-radius: 5px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .toc-item-btn:hover { background: #334155; }
+
+    .ann-list-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 6px;
+      border-radius: 6px;
+      background: #0f172a;
+      margin-bottom: 5px;
+      border: 1px solid #334155;
+    }
+
     .card-pdf-stage {
       position: relative;
-      max-height: 360px;
+      flex: 1;
+      min-height: 200px;
       overflow: auto;
       background: #334155;
       display: flex;
@@ -603,24 +596,63 @@
       touch-action: pan-x pan-y;
     }
 
+    .card-pdf-stage.pin-cursor { cursor: crosshair; }
+
     .pdf-canvas-wrap {
       position: relative;
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
       background: #ffffff;
+      flex-shrink: 0;
     }
 
-    .pdf-canvas-wrap canvas {
-      display: block;
+    .pdf-canvas-wrap.filter-sepia canvas {
+      filter: sepia(0.32) contrast(0.96) brightness(0.97);
     }
 
-    /* Selectable text layer over PDF canvas */
+    .pdf-canvas-wrap.filter-night canvas {
+      filter: invert(0.89) hue-rotate(180deg) contrast(0.94);
+    }
+
+    .pdf-canvas-wrap canvas { display: block; }
+
+    /* Highlight & Pin SVG Overlay */
+    .pdf-annot-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .pdf-pin-marker {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      width: 22px;
+      height: 22px;
+      border-radius: 50% 50% 50% 0;
+      background: #ef4444;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+      cursor: pointer;
+      z-index: 5;
+      border: 1.5px solid #fff;
+    }
+
+    /* Selectable PDF.js Text Layer */
     .pdf-text-layer {
       position: absolute;
       inset: 0;
       overflow: hidden;
-      opacity: 0.25;
+      opacity: 0.26;
       line-height: 1;
       user-select: text;
+      z-index: 4;
     }
 
     .pdf-text-layer span {
@@ -635,14 +667,28 @@
       background: rgba(37, 99, 235, 0.65);
     }
 
-    .pdf-search-snippet {
-      background: #1e293b;
-      color: #e2e8f0;
-      font-size: 11px;
-      padding: 6px 9px;
+    /* Selection Action Bar inside PDF Shell */
+    .pdf-selection-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 5px 8px;
+      background: #0f172a;
       border-top: 1px solid #334155;
-      max-height: 76px;
-      overflow-y: auto;
+      color: #f8fafc;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+
+    .hl-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1.5px solid #fff;
+      cursor: pointer;
+      display: inline-block;
     }
 
     .node-attachments {
@@ -650,6 +696,7 @@
       flex-wrap: wrap;
       gap: 5px;
       padding: 0 12px 8px 12px;
+      flex-shrink: 0;
     }
 
     .att-chip {
@@ -674,19 +721,18 @@
       font-weight: 600;
     }
 
-    .att-chip:hover {
-      background: #e2e8f0;
-    }
+    .att-chip:hover { background: #e2e8f0; }
 
     .node-footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 6px 12px;
+      padding: 6px 24px 6px 12px;
       border-top: 1px solid #f1f5f9;
       font-size: 11px;
       color: var(--text-muted);
-      border-radius: 0 0 12.5px 12.5px;
+      flex-shrink: 0;
+      position: relative;
     }
 
     .color-swatches {
@@ -713,13 +759,44 @@
       padding: 2px 4px;
     }
 
-    /* Bottom Zoom & Hint Controls */
+    /* Bottom-Right Corner Resize Grip (Mouse + Touch) */
+    .node-resize-handle {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 24px;
+      height: 24px;
+      cursor: nwse-resize;
+      touch-action: none;
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 4px;
+      z-index: 15;
+    }
+
+    .node-resize-handle::after {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-right: 2.5px solid #94a3b8;
+      border-bottom: 2.5px solid #94a3b8;
+      border-radius: 0 0 3px 0;
+    }
+
+    .node-resize-handle:hover::after {
+      border-color: #2563eb;
+    }
+
+    /* =========================================================================
+       BOTTOM HINT & ZOOM CONTROLS
+       ========================================================================= */
     .bottom-hint {
       position: fixed;
       bottom: 12px;
       left: 12px;
       z-index: 35;
-      background: rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.92);
       backdrop-filter: blur(8px);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -729,11 +806,7 @@
       box-shadow: var(--shadow-sm);
     }
 
-    @media (max-width: 720px) {
-      .bottom-hint {
-        display: none;
-      }
-    }
+    @media (max-width: 720px) { .bottom-hint { display: none; } }
 
     .zoom-pill {
       position: fixed;
@@ -743,7 +816,7 @@
       display: flex;
       align-items: center;
       gap: 4px;
-      background: rgba(255, 255, 255, 0.94);
+      background: rgba(255, 255, 255, 0.95);
       backdrop-filter: blur(10px);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -775,13 +848,10 @@
       padding: 16px;
     }
 
-    .modal-backdrop.open {
-      display: flex;
-    }
+    .modal-backdrop.open { display: flex; }
 
     .modal-card {
-      width: 100%;
-      max-width: min(92vw, 520px);
+      width: min(94vw, 540px);
       max-height: 86dvh;
       background: #ffffff;
       border: 1px solid var(--border);
@@ -795,7 +865,7 @@
     }
 
     .modal-card.wide {
-      max-width: min(94vw, 840px);
+      width: min(95vw, 880px);
     }
 
     @keyframes modalPop {
@@ -807,7 +877,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 18px;
+      padding: 13px 18px;
       border-bottom: 1px solid var(--border);
       background: #f8fafc;
       flex-shrink: 0;
@@ -863,10 +933,7 @@
       flex-wrap: wrap;
     }
 
-    .form-group {
-      margin-bottom: 12px;
-    }
-
+    .form-group { margin-bottom: 12px; }
     .form-label {
       display: block;
       font-size: 12px;
@@ -875,7 +942,7 @@
       margin-bottom: 5px;
     }
 
-    .form-input, .form-textarea, .form-select {
+    .form-input, .form-textarea {
       width: 100%;
       padding: 9px 11px;
       border-radius: 10px;
@@ -895,7 +962,7 @@
     .form-textarea {
       font-family: var(--font-mono);
       font-size: 12.5px;
-      min-height: 180px;
+      min-height: 160px;
       resize: vertical;
       line-height: 1.5;
     }
@@ -921,22 +988,9 @@
       transition: background 0.15s, border-color 0.15s;
     }
 
-    .menu-item:hover {
-      background: #f8fafc;
-      border-color: #93c5fd;
-    }
-
-    .menu-item-title {
-      font-weight: 600;
-      font-size: 13.5px;
-      color: var(--text-primary);
-    }
-
-    .menu-item-sub {
-      font-size: 11.5px;
-      color: var(--text-muted);
-      margin-top: 2px;
-    }
+    .menu-item:hover { background: #f8fafc; border-color: #93c5fd; }
+    .menu-item-title { font-weight: 600; font-size: 13.5px; color: var(--text-primary); }
+    .menu-item-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
 
     .account-card {
       display: flex;
@@ -949,11 +1003,7 @@
       background: #f8fafc;
       margin-bottom: 8px;
     }
-
-    .account-card.active {
-      border-color: #93c5fd;
-      background: #eff6ff;
-    }
+    .account-card.active { border-color: #93c5fd; background: #eff6ff; }
 
     .cloud-banner {
       display: flex;
@@ -987,14 +1037,8 @@
       cursor: pointer;
       color: var(--text-secondary);
     }
+    .mode-pill.active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
 
-    .mode-pill.active {
-      border-color: #2563eb;
-      background: #eff6ff;
-      color: #1d4ed8;
-    }
-
-    /* Outliner Tree Rows */
     .outliner-row {
       display: flex;
       align-items: center;
@@ -1005,17 +1049,9 @@
       margin-bottom: 4px;
       cursor: pointer;
     }
+    .outliner-row:hover { background: #f1f5f9; }
+    .outliner-row.selected { background: #eff6ff; border-color: #bfdbfe; }
 
-    .outliner-row:hover {
-      background: #f1f5f9;
-    }
-
-    .outliner-row.selected {
-      background: #eff6ff;
-      border-color: #bfdbfe;
-    }
-
-    /* Toast Notification */
     #toast {
       position: fixed;
       bottom: 64px;
@@ -1035,25 +1071,12 @@
       max-width: 90vw;
       text-align: center;
     }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-    #toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-
-    /* Print / PDF Styles */
     @media print {
-      .top-chrome, .bottom-hint, .zoom-pill, .modal-backdrop, #toast {
-        display: none !important;
-      }
-      body, #viewport {
-        overflow: visible !important;
-        background: #ffffff !important;
-      }
-      #world {
-        transform: none !important;
-        position: static !important;
-      }
+      .top-chrome, .bottom-hint, .zoom-pill, .modal-backdrop, #toast, .node-resize-handle { display: none !important; }
+      body, #viewport { overflow: visible !important; background: #ffffff !important; }
+      #world { transform: none !important; position: static !important; }
       .node-card {
         position: relative !important;
         left: auto !important;
@@ -1061,14 +1084,11 @@
         margin-bottom: 16px;
         break-inside: avoid;
         width: 100% !important;
+        height: auto !important;
         box-shadow: none !important;
       }
-      .node-body.collapsed {
-        max-height: none !important;
-      }
-      .node-body.collapsed::after {
-        display: none !important;
-      }
+      .node-body.collapsed { max-height: none !important; }
+      .node-body.collapsed::after { display: none !important; }
     }
   </style>
 </head>
@@ -1092,7 +1112,7 @@
     </div>
   </div>
 
-  <!-- Top Chrome (Horizontally scrollable on mobile, NO nested popovers!) -->
+  <!-- Top Chrome (Horizontally scrollable on mobile, NO nested popovers) -->
   <div class="top-chrome">
     <div class="toolbar-row">
       <button class="btn" onclick="openVaultModal()" title="Manage Maps &amp; Account Vault">📁 Vault</button>
@@ -1105,7 +1125,7 @@
       <button class="btn" id="btn-current-map" onclick="openVaultModal()">Non-Convex Optimization</button>
       <div class="search-box">
         <span>🔍</span>
-        <input type="text" id="search-input" placeholder="Search / LaTeX (Ctrl+F)" oninput="handleSearch(this.value)" />
+        <input type="text" id="search-input" placeholder="Search / PDF / LaTeX" oninput="handleSearch(this.value)" />
       </div>
     </div>
 
@@ -1130,7 +1150,7 @@
 
   <!-- Bottom Hint & Zoom Controls -->
   <div class="bottom-hint">
-    <strong>Click</strong> block to expand • <strong>Double-click</strong> to edit • <strong>Drop</strong> .pdf / .md / .json / Image onto any card or canvas
+    <strong>Drag corner ⌟</strong> to resize block • <strong>Tap 📄</strong> to embed PDF • <strong>Select PDF text</strong> to Highlight or Extract Child Block
   </div>
 
   <div class="zoom-pill">
@@ -1141,15 +1161,15 @@
   </div>
 
   <!-- Hidden File Inputs -->
-  <input type="file" id="universal-import-input" accept=".json,.md,.markdown,.txt,.opml,.mm,.xml,.html,.htm,.pdf,image/*,application/json,text/markdown,text/plain,application/pdf" multiple style="display:none" onchange="handleUniversalImportFiles(event)" />
+  <input type="file" id="universal-import-input" multiple style="display:none" onchange="handleUniversalImportFiles(event)" />
   <input type="file" id="attach-file-input" accept=".pdf,.md,.txt,image/*,application/pdf" multiple style="display:none" onchange="handleManualAttach(event)" />
   <input type="file" id="quick-pdf-input" accept=".pdf,application/pdf" style="display:none" onchange="handleQuickCardPdfAttach(event)" />
 
   <!-- =======================================================================
-       ROOT-LEVEL VIEWPORT-CENTERED MODALS (FIXED TO BODY, MOBILE & DESKTOP SAFE)
+       ROOT-LEVEL VIEWPORT-CENTERED MODALS (position: fixed; inset: 0; z-index: 9999)
        ======================================================================= -->
 
-  <!-- 1. Google Drive Sync Modal (With Per-Account Isolation) -->
+  <!-- 1. Google Drive Sync Modal (Per-Account Vault Isolation) -->
   <div class="modal-backdrop" id="modal-drive" onclick="closeModalOnBackdrop(event, 'modal-drive')">
     <div class="modal-card">
       <div class="modal-header">
@@ -1158,7 +1178,7 @@
       </div>
       <div class="modal-body">
         <p style="margin-top:0; color:var(--text-secondary);">
-          Each Google account keeps its own isolated local &amp; Drive <strong>RectMap_Vault</strong> folder (maps &amp; PDFs never mix across accounts).
+          Each Google account maintains an isolated local &amp; Drive <strong>RectMap_Vault</strong> (maps &amp; binary PDFs never mix across accounts).
         </p>
 
         <div id="drive-accounts-section"></div>
@@ -1187,7 +1207,7 @@
     </div>
   </div>
 
-  <!-- 2. Vault / Map Switcher Modal (Scoped Strictly to Active Account Namespace) -->
+  <!-- 2. Vault / Map Switcher Modal -->
   <div class="modal-backdrop" id="modal-vault" onclick="closeModalOnBackdrop(event, 'modal-vault')">
     <div class="modal-card">
       <div class="modal-header">
@@ -1197,7 +1217,7 @@
       <div class="modal-body">
         <div class="cloud-banner">
           <span id="vault-cloud-status">Local IndexedDB active</span>
-          <button class="btn btn-drive" style="height:28px; font-size:11.5px;" id="btn-vault-pull" onclick="pullVaultFromDriveManual()">☁️ Pull from Drive</button>
+          <button class="btn btn-drive" style="height:28px; font-size:11.5px;" onclick="pullVaultFromDriveManual()">☁️ Pull from Drive</button>
         </div>
 
         <div style="display:flex; gap:8px; margin-bottom:14px;">
@@ -1209,7 +1229,7 @@
     </div>
   </div>
 
-  <!-- 3. Universal Import Modal (Round-Trip & Multi-Format) -->
+  <!-- 3. Universal Import Modal -->
   <div class="modal-backdrop" id="modal-import" onclick="closeModalOnBackdrop(event, 'modal-import')">
     <div class="modal-card">
       <div class="modal-header">
@@ -1232,7 +1252,7 @@
           <button class="menu-item" onclick="triggerUniversalImport('.json,.html,.htm,application/json,text/html')">
             <div>
               <div class="menu-item-title">RectMap Backup (.json) or Snapshot (.html)</div>
-              <div class="menu-item-sub">Full round-trip restore of blocks, links, LaTeX &amp; embedded PDFs</div>
+              <div class="menu-item-sub">Full round-trip restore of blocks, links, LaTeX, PDFs &amp; annotations</div>
             </div>
             <span>📦</span>
           </button>
@@ -1253,7 +1273,7 @@
           <button class="menu-item" onclick="triggerUniversalImport('.pdf,image/*,application/pdf')">
             <div>
               <div class="menu-item-title">Interactive PDF (.pdf) or Image (.png / .jpg / .svg)</div>
-              <div class="menu-item-sub">Opens inside a rectangle card with full PDF viewer &amp; Drive sync</div>
+              <div class="menu-item-sub">Opens inside a resizable card with binary Drive sync &amp; annotations</div>
             </div>
             <span>📄</span>
           </button>
@@ -1281,7 +1301,7 @@
           <button class="menu-item" onclick="exportJSON()">
             <div>
               <div class="menu-item-title">RectMap Full Vault Backup (.json)</div>
-              <div class="menu-item-sub">Lossless round-trip backup including PDFs, images, links &amp; layout</div>
+              <div class="menu-item-sub">Lossless backup including layout, annotations, links &amp; embedded PDFs</div>
             </div>
             <span>📦</span>
           </button>
@@ -1332,7 +1352,7 @@
     </div>
   </div>
 
-  <!-- 5. Block Editor Modal (Markdown + LaTeX + PDF/File Attachments) -->
+  <!-- 5. Block Editor Modal -->
   <div class="modal-backdrop" id="modal-editor" onclick="closeModalOnBackdrop(event, 'modal-editor')">
     <div class="modal-card wide">
       <div class="modal-header">
@@ -1345,8 +1365,15 @@
           <input type="text" class="form-input" id="edit-node-title" />
         </div>
         <div class="form-group">
-          <label class="form-label">Accent Color</label>
-          <div style="display:flex; gap:8px;" id="edit-color-picker"></div>
+          <label class="form-label">Accent Color &amp; Card Size Preset</label>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+            <div style="display:flex; gap:8px;" id="edit-color-picker"></div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn" onclick="applyEditorSizePreset(330, null)">Compact</button>
+              <button type="button" class="btn" onclick="applyEditorSizePreset(500, 560)">Reading</button>
+              <button type="button" class="btn" onclick="applyEditorSizePreset(680, 720)">Wide</button>
+            </div>
+          </div>
         </div>
         <div class="form-group">
           <label class="form-label">Content — Supports Markdown, Tables, Inline <code>$...$</code> &amp; Display <code>$$...$$</code> LaTeX</label>
@@ -1382,7 +1409,28 @@
     </div>
   </div>
 
-  <!-- 7. Tidy Auto-Layout Modal -->
+  <!-- 7. PDF Pin Note Editor Modal -->
+  <div class="modal-backdrop" id="modal-pin-note" onclick="closeModalOnBackdrop(event, 'modal-pin-note')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title" id="pin-modal-title">📌 PDF Page Pin Note</div>
+        <button class="modal-close" onclick="closeModal('modal-pin-note')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label">Pin Annotation (Supports Markdown &amp; $LaTeX$)</label>
+          <textarea class="form-textarea" id="pin-note-textarea" placeholder="Write theorem note, proof summary, or question..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" id="btn-delete-pin" style="color:#dc2626; margin-right:auto;">🗑️ Delete Pin</button>
+        <button class="btn" onclick="closeModal('modal-pin-note')">Cancel</button>
+        <button class="btn btn-blue" id="btn-save-pin">Save Pin</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. Tidy Auto-Layout Modal -->
   <div class="modal-backdrop" id="modal-tidy" onclick="closeModalOnBackdrop(event, 'modal-tidy')">
     <div class="modal-card">
       <div class="modal-header">
@@ -1417,7 +1465,7 @@
     </div>
   </div>
 
-  <!-- 8. Keyboard Outliner Modal -->
+  <!-- 9. Keyboard Outliner Modal -->
   <div class="modal-backdrop" id="modal-outliner" onclick="closeModalOnBackdrop(event, 'modal-outliner')">
     <div class="modal-card wide">
       <div class="modal-header">
@@ -1437,19 +1485,19 @@
     </div>
   </div>
 
-  <!-- 9. Shortcuts & Help Modal -->
+  <!-- 10. Shortcuts & Help Modal -->
   <div class="modal-backdrop" id="modal-help" onclick="closeModalOnBackdrop(event, 'modal-help')">
     <div class="modal-card">
       <div class="modal-header">
-        <div class="modal-title">❓ RectMap v2.0.3 Quick Guide</div>
+        <div class="modal-title">❓ RectMap V2.0.3 Quick Guide</div>
         <button class="modal-close" onclick="closeModal('modal-help')">✕</button>
       </div>
       <div class="modal-body">
         <ul style="padding-left:18px; margin:0;">
-          <li><strong>In-Card Interactive PDFs:</strong> Tap 📄 on any card header (or drop/import a <code>.pdf</code>) to open an interactive PDF viewer right inside that rectangle with page navigation, zoom, text search, and automatic IndexedDB + Google Drive saving.</li>
-          <li><strong>Per-Account Drive Isolation:</strong> Each signed-in Google account gets its own isolated local &amp; Drive <code>RectMap_Vault</code> so different logins never mix files.</li>
-          <li><strong>Round-Trip Import &amp; Export:</strong> Export as <code>.json</code>, <code>.md</code>, <code>.opml</code>, <code>.txt</code>, or <code>.html</code>, and re-import any of them back into your Vault or current map via <strong>⬆ Import</strong>.</li>
-          <li><strong>Pan, Zoom &amp; Links:</strong> Drag background to pan; pinch/wheel to zoom; tap <strong>🔗 Link</strong> then two blocks to draw cross-links.</li>
+          <li><strong>Corner-Resizable PDF Blocks:</strong> Drag the bottom-right corner grip (<code>⌟</code>) on any block with mouse or touch, or use the size preset button (<code>↔</code>) to expand for comfortable PDF reading.</li>
+          <li><strong>Two-Tier Binary Drive Sync:</strong> PDFs are stored as binary <code>pdf-&lt;id&gt;.pdf</code> files in your account's <code>RectMap_Vault</code> folder and fetched on demand on other devices, while annotations &amp; page state sync immediately in <code>map-&lt;id&gt;.json</code>.</li>
+          <li><strong>PDF Annotations &amp; Indexing:</strong> Select any PDF text to highlight in 4 colors or <strong>Extract to Child Block</strong> with citation; toggle <strong>📌 Pin</strong> to drop page notes; use <strong>📑 TOC</strong> and <strong>🔍</strong> to browse chapters and full-text page indexes.</li>
+          <li><strong>Per-Account Vault Isolation:</strong> Each signed-in Google account uses its own isolated namespace (<code>acct_&lt;email&gt;</code>) so different logins never mix maps or PDFs.</li>
         </ul>
       </div>
     </div>
@@ -1463,12 +1511,18 @@
        ========================================================================= */
     const DEFAULT_CLIENT_ID = "84140235892-m9jcl5b8tjkno7fdjo7scldeguea9v6o.apps.googleusercontent.com";
     const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email";
-    const DB_NAME = "RectMapVaultDB_v3";
+    const DB_NAME = "RectMapVaultDB_v4";
     const DB_VERSION = 1;
     const VAULT_FOLDER_NAME = "RectMap_Vault";
     const VAULT_INDEX_FILE = "vault-index.json";
 
     const COLORS = ["blue", "green", "purple", "amber", "rose", "slate"];
+    const HIGHLIGHT_COLORS = {
+      yellow: "rgba(250, 204, 21, 0.42)",
+      green: "rgba(74, 222, 128, 0.42)",
+      pink: "rgba(244, 114, 182, 0.40)",
+      blue: "rgba(96, 165, 250, 0.42)"
+    };
 
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -1491,63 +1545,77 @@
               color: "blue",
               x: 80,
               y: 260,
+              width: 340,
+              height: null,
               collapsed: false,
               content:
                 "Consider minimizing a twice continuously differentiable non-convex objective $f : \\mathbb{R}^n \\to \\mathbb{R}$ over a feasible set $F \\subseteq \\mathbb{R}^n$:\n\n" +
                 "$$\\min_{x \\in F} f(x), \\qquad \\lim_{\\|x\\|\\to\\infty} f(x) = +\\infty$$\n\n" +
                 "- **Challenge:** Standard descent methods can stall near *strict saddle points* or *degenerate flat regions*.\n" +
-                "- **PDF Ready:** Tap 📄 on any card header to embed and browse an interactive PDF inside that block.",
+                "- **Interactive PDF:** Tap 📄 on any block header and drag its bottom-right corner (`⌟`) to resize for PDF reading.",
               attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+              annotations: []
             },
             {
               id: "n-opt",
               title: "1st & 2nd-Order Optimality Conditions",
               color: "green",
-              x: 470,
+              x: 480,
               y: 110,
+              width: 340,
+              height: null,
               collapsed: true,
               content:
                 "For an unconstrained local minimizer $x^* \\in \\mathbb{R}^n$, necessary optimality conditions require:\n\n" +
                 "$$\\nabla f(x^*) = 0 \\quad \\text{and} \\quad \\nabla^2 f(x^*) \\succeq 0$$\n\n" +
                 "**Strict Saddle Property:** A stationary point $x$ is a strict saddle if $\\lambda_{\\min}(\\nabla^2 f(x)) < 0$. Perturbed gradient descent escapes strict saddles in $\\tilde{\\mathcal{O}}(\\epsilon^{-2})$ iterations.",
               attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+              annotations: []
             },
             {
               id: "n-tangent",
               title: "Tangential Escape & Normal Cone",
               color: "purple",
-              x: 470,
+              x: 480,
               y: 310,
+              width: 340,
+              height: null,
               collapsed: true,
               content:
                 "For constrained problems $x \\in F$, first-order stationarity is characterized via the **normal cone** $N_F(x)$:\n\n" +
                 "$$-\\nabla f(x) \\in N_F(x) = \\{v \\in \\mathbb{R}^n : \\langle v, y - x \\rangle \\le 0,\\; \\forall y \\in F\\}$$\n\n" +
                 "Curvature-aware Riemannian or projected Newton steps exploit negative curvature along the tangent cone $T_F(x)$.",
               attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+              annotations: []
             },
             {
               id: "n-invex",
               title: "Generalized Convexity & Invexity",
               color: "amber",
-              x: 470,
+              x: 480,
               y: 505,
+              width: 340,
+              height: null,
               collapsed: true,
               content:
                 "Hanson's **invexity** generalizes convexity by replacing $(x - u)$ with a vector kernel $\\eta(x, u) \\in \\mathbb{R}^n$:\n\n" +
                 "$$f(x) - f(u) \\ge \\nabla f(u)^T \\eta(x, u), \\qquad \\forall x, u \\in F$$\n\n" +
                 "Every stationary point of an invex function is guaranteed to be a global minimizer.",
               attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+              annotations: []
             },
             {
               id: "n-bench",
               title: "Numerical Benchmark Comparison",
               color: "rose",
-              x: 860,
+              x: 880,
               y: 110,
+              width: 340,
+              height: null,
               collapsed: true,
               content:
                 "Comparison of saddle-escape algorithms on $d$-dimensional Rosenbrock and Rastrigin test suites:\n\n" +
@@ -1557,7 +1625,8 @@
                 "| Cubic Newton | $\\nabla f, \\nabla^2 f$ | $\\mathcal{O}(\\epsilon^{-3/2})$ |\n" +
                 "| Trust-Region | $\\nabla^2 f v$ | $\\tilde{\\mathcal{O}}(\\epsilon^{-7/4})$ |",
               attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+              annotations: []
             }
           ],
           edges: [
@@ -1581,83 +1650,58 @@
               color: "purple",
               x: 80,
               y: 220,
+              width: 340,
+              height: null,
               collapsed: false,
               content:
                 "Each player $i \\in \\{1,\\dots,N\\}$ minimizes a smooth cost $f_i(x_i, x_{-i})$:\n\n" +
                 "$$\\min_{x_i \\in \\mathcal{X}_i} f_i(x_i, x_{-i})$$\n\n" +
                 "The simultaneous pseudo-gradient operator is $\\omega(x) = (\\nabla_{x_1} f_1(x), \\dots, \\nabla_{x_N} f_N(x))^T$.",
               attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+              annotations: []
             },
             {
               id: "dg-nash",
               title: "Local Nash vs. Stackelberg Equilibria",
               color: "blue",
-              x: 470,
+              x: 480,
               y: 110,
+              width: 340,
+              height: null,
               collapsed: true,
               content:
                 "A point $x^*$ is a **differential Nash equilibrium** if $\\omega(x^*) = 0$ and $\\nabla^2_{x_i x_i} f_i(x^*) \\succ 0$ for every player $i$.",
               attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+              annotations: []
             },
             {
               id: "dg-symplectic",
               title: "Symplectic Gradient Adjustment (SGA)",
               color: "green",
-              x: 470,
+              x: 480,
               y: 310,
+              width: 340,
+              height: null,
               collapsed: true,
               content:
                 "Decomposing the game Jacobian $J(x) = S(x) + A(x)$ into symmetric potential and antisymmetric Hamiltonian parts prevents rotational cycling.",
               attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+              annotations: []
             }
           ],
           edges: [
             { id: "dge-1", source: "dg-root", target: "dg-nash", type: "tree", color: "#2563eb" },
             { id: "dge-2", source: "dg-root", target: "dg-symplectic", type: "tree", color: "#10b981" }
           ]
-        },
-        {
-          id: "map-sip",
-          accountKey: "local",
-          title: "Semi-Infinite Programming (SIP)",
-          updatedAt: baseTime + 2000,
-          nodes: [
-            {
-              id: "sip-root",
-              title: "Semi-Infinite Programming Formulation",
-              color: "green",
-              x: 80,
-              y: 220,
-              collapsed: false,
-              content:
-                "Finite decision variables $x \\in \\mathbb{R}^n$ subject to infinitely many constraints indexed by $y \\in Y$:\n\n" +
-                "$$\\min_{x \\in \\mathbb{R}^n} f(x) \\quad \\text{s.t.} \\quad g(x, y) \\le 0,\\; \\forall y \\in Y$$",
-              attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
-            },
-            {
-              id: "sip-kkt",
-              title: "Generalized KKT & Reduction Ansatz",
-              color: "blue",
-              x: 470,
-              y: 160,
-              collapsed: true,
-              content:
-                "Under the **Reduction Ansatz**, active lower-level maximizers $y_j(x)$ locally reduce SIP to a finite nonlinear program.",
-              attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
-            }
-          ],
-          edges: [{ id: "sipe-1", source: "sip-root", target: "sip-kkt", type: "tree", color: "#2563eb" }]
         }
       ];
     }
 
     /* =========================================================================
-       2. PER-ACCOUNT NAMESPACED STATE & INDEXEDDB PERSISTENCE
+       2. PER-ACCOUNT NAMESPACED STATE & TWO-TIER INDEXEDDB PERSISTENCE
        ========================================================================= */
     let db = null;
     let maps = [];
@@ -1668,24 +1712,28 @@
     let linkMode = false;
     let linkSourceId = null;
     let searchQuery = "";
-    let importMode = "new"; // "new" | "attach"
+    let importMode = "new";
 
     let undoStack = [];
     let redoStack = [];
 
-    // Canvas Camera State
+    // Canvas Camera, Drag & Corner Resize State
     let cam = { x: 40, y: 70, scale: 0.92 };
     let isPanning = false;
     let panStart = { x: 0, y: 0 };
     let draggingNode = null;
     let dragOffset = { x: 0, y: 0 };
+    let resizingNode = null;
+    let resizeStart = { clientX: 0, clientY: 0, width: 340, height: 220 };
     let pinchDistStart = 0;
     let pinchScaleStart = 1;
 
-    // PDF Document Cache (in-memory PDF.js instances keyed by attachment id/hash)
+    // PDF.js Instances & Page Text Search Index Cache
     const pdfDocCache = new Map();
+    const pdfTextIndexCache = new Map(); // pdfStorageKey -> [{ page, text }]
+    const pdfFetchingSet = new Set();
 
-    // Google Drive Multi-Account State (Isolated per account email)
+    // Google Drive Multi-Account State (Isolated per accountKey: "local" or "acct_<email>")
     let driveAccounts = JSON.parse(localStorage.getItem("rectmap_drive_accounts") || "[]");
     let activeDriveEmail = localStorage.getItem("rectmap_active_drive_email") || "";
     let tokenClient = null;
@@ -1695,7 +1743,7 @@
 
     function getCurrentAccountKey() {
       const acc = getActiveAccount();
-      return acc ? acc.email.toLowerCase() : "local";
+      return acc ? `acct_${acc.email.toLowerCase()}` : "local";
     }
 
     function getDeletedIdsSet(accountKey = getCurrentAccountKey()) {
@@ -1720,8 +1768,8 @@
             const store = database.createObjectStore("maps", { keyPath: "storageKey" });
             store.createIndex("accountKey", "accountKey", { unique: false });
           }
-          if (!database.objectStoreNames.contains("blobs")) {
-            database.createObjectStore("blobs", { keyPath: "blobKey" });
+          if (!database.objectStoreNames.contains("pdfs")) {
+            database.createObjectStore("pdfs", { keyPath: "pdfStorageKey" });
           }
         };
         req.onsuccess = () => resolve(req.result);
@@ -1729,40 +1777,38 @@
       });
     }
 
-    // Legacy migration from v2 store if present
-    async function migrateLegacyV2IfNeeded() {
-      try {
-        const dbs = indexedDB.databases ? await indexedDB.databases() : [];
-        if (!dbs.some((d) => d.name === "RectMapVaultDB_v2")) return;
-        const alreadyMigrated = localStorage.getItem("rectmap_v2_migrated_v3");
-        if (alreadyMigrated) return;
+    // Two-Tier Binary PDF Storage in IndexedDB (`pdfs` store)
+    function putPdfBinaryInDB(pdfId, arrayBuffer, fileName, accountKey = getCurrentAccountKey()) {
+      const pdfStorageKey = `${accountKey}::${pdfId}`;
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction("pdfs", "readwrite");
+        tx.objectStore("pdfs").put({
+          pdfStorageKey,
+          accountKey,
+          pdfId,
+          fileName,
+          buffer: arrayBuffer,
+          updatedAt: Date.now()
+        });
+        tx.oncomplete = () => resolve(pdfStorageKey);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
 
-        const oldReq = indexedDB.open("RectMapVaultDB_v2", 1);
-        oldReq.onsuccess = async () => {
-          const oldDb = oldReq.result;
-          if (!oldDb.objectStoreNames.contains("maps")) return;
-          const tx = oldDb.transaction("maps", "readonly");
-          const getAll = tx.objectStore("maps").getAll();
-          getAll.onsuccess = async () => {
-            const oldMaps = getAll.result || [];
-            for (const m of oldMaps) {
-              m.accountKey = "local";
-              m.storageKey = `local::${m.id}`;
-              await saveMapToDB(m, false, true);
-            }
-            localStorage.setItem("rectmap_v2_migrated_v3", "1");
-          };
-        };
-      } catch (e) {
-        // Ignore if indexedDB.databases() unsupported
-      }
+    function getPdfBinaryFromDB(pdfId, accountKey = getCurrentAccountKey()) {
+      const pdfStorageKey = `${accountKey}::${pdfId}`;
+      return new Promise((resolve) => {
+        const tx = db.transaction("pdfs", "readonly");
+        const req = tx.objectStore("pdfs").get(pdfStorageKey);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
     }
 
     async function loadMapsForAccount(accountKey = getCurrentAccountKey()) {
       return new Promise((resolve, reject) => {
         const tx = db.transaction("maps", "readonly");
-        const store = tx.objectStore("maps");
-        const req = store.getAll();
+        const req = tx.objectStore("maps").getAll();
         req.onsuccess = () => {
           const all = req.result || [];
           resolve(all.filter((m) => (m.accountKey || "local") === accountKey));
@@ -1779,28 +1825,29 @@
         mapObj.updatedAt = Date.now();
       }
 
-      // Persist heavy attachment blobs in dedicated IndexedDB blob store as well
-      for (const node of mapObj.nodes || []) {
-        for (const att of node.attachments || []) {
-          if (att.dataUrl) {
-            att.blobId = att.blobId || `blob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-            await putBlobInDB(`${accountKey}::${att.blobId}`, att.dataUrl);
-          }
-        }
-      }
+      // Ensure lightweight map JSON never bloats with raw binary PDFs (kept in `pdfs` store + Drive binary)
+      const cleanMap = JSON.parse(
+        JSON.stringify(mapObj, (k, v) => {
+          if (k === "buffer") return undefined;
+          if (k === "dataUrl" && typeof v === "string" && v.startsWith("data:application/pdf")) return undefined;
+          return v;
+        })
+      );
 
       return new Promise((resolve, reject) => {
         const tx = db.transaction("maps", "readwrite");
-        const store = tx.objectStore("maps");
-        const req = store.put(mapObj);
+        const req = tx.objectStore("maps").put(cleanMap);
         req.onsuccess = () => {
           if (accountKey === getCurrentAccountKey()) {
-            const idx = maps.findIndex((m) => m.id === mapObj.id);
-            if (idx >= 0) maps[idx] = mapObj;
-            else maps.push(mapObj);
+            const idx = maps.findIndex((m) => m.id === cleanMap.id);
+            if (idx >= 0) maps[idx] = cleanMap;
+            else maps.push(cleanMap);
+            if (currentMap && currentMap.id === cleanMap.id) {
+              currentMap = cleanMap;
+            }
           }
           if (triggerCloudSync && getActiveAccount() && accountKey === getCurrentAccountKey()) {
-            scheduleDriveSync(mapObj);
+            scheduleDriveSync(cleanMap);
           }
           resolve();
         };
@@ -1826,24 +1873,6 @@
       });
     }
 
-    function putBlobInDB(blobKey, dataUrl) {
-      return new Promise((resolve) => {
-        const tx = db.transaction("blobs", "readwrite");
-        tx.objectStore("blobs").put({ blobKey, dataUrl });
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-      });
-    }
-
-    function getBlobFromDB(blobKey) {
-      return new Promise((resolve) => {
-        const tx = db.transaction("blobs", "readonly");
-        const req = tx.objectStore("blobs").get(blobKey);
-        req.onsuccess = () => resolve(req.result?.dataUrl || null);
-        req.onerror = () => resolve(null);
-      });
-    }
-
     async function switchActiveNamespace(newAccountKey) {
       undoStack = [];
       redoStack = [];
@@ -1857,7 +1886,7 @@
           }
           maps = defaults;
         } else {
-          // Create a clean starter map for this newly connected account if its Drive is also empty
+          const emailLabel = newAccountKey.replace(/^acct_/, "");
           const starter = {
             id: "map-welcome-" + Date.now().toString(36),
             accountKey: newAccountKey,
@@ -1870,10 +1899,13 @@
                 color: "blue",
                 x: 100,
                 y: 220,
+                width: 360,
+                height: null,
                 collapsed: false,
-                content: `Isolated workspace for **${newAccountKey}**.\n\nUse **+ Child**, **⬆ Import**, or tap 📄 on any block to embed interactive PDFs.`,
+                content: `Isolated workspace for **${emailLabel}**.\n\n- Tap **📄** on any card header to embed a PDF with binary Google Drive sync.\n- Drag the bottom-right corner (\`⌟\`) to resize any block for reading.`,
                 attachments: [],
-                pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+                pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+                annotations: []
               }
             ],
             edges: []
@@ -1925,7 +1957,7 @@
     }
 
     /* =========================================================================
-       4. MARKDOWN + KATEX RENDERING, IN-RECTANGLE PDF VIEWER & CANVAS DOM
+       4. MARKDOWN + KATEX RENDERING & CORNER-RESIZABLE CARDS
        ========================================================================= */
     function renderMarkdownAndMath(rawText) {
       const mathPlaceholders = [];
@@ -1984,6 +2016,23 @@
         .filter((item) => item.att.type === "application/pdf" || item.att.name.toLowerCase().endsWith(".pdf"));
     }
 
+    function findGlobalPdfSearchMatches(node, qLower) {
+      if (!qLower) return [];
+      const accountKey = getCurrentAccountKey();
+      const pdfs = getNodePdfAttachments(node);
+      const hits = [];
+      pdfs.forEach(({ att }) => {
+        if (!att.pdfId) return;
+        const pages = pdfTextIndexCache.get(`${accountKey}::${att.pdfId}`) || [];
+        pages.forEach((pObj) => {
+          if (pObj.text.toLowerCase().includes(qLower)) {
+            hits.push({ pdfId: att.pdfId, pdfName: att.name, page: pObj.page });
+          }
+        });
+      });
+      return hits;
+    }
+
     function renderNodes() {
       const layer = document.getElementById("nodes-layer");
       layer.innerHTML = "";
@@ -1992,20 +2041,34 @@
       currentMap.nodes.forEach((node) => {
         const pdfList = getNodePdfAttachments(node);
         const hasExpandedPdf = pdfList.length > 0 && !node.collapsed;
+        const defaultW = hasExpandedPdf ? 480 : 340;
+        const cardW = node.width || defaultW;
 
         const card = document.createElement("div");
-        card.className = "node-card" + (hasExpandedPdf ? " has-pdf-expanded" : "");
+        card.className = "node-card";
         card.dataset.id = node.id;
         card.dataset.color = node.color || "blue";
         card.style.left = `${node.x}px`;
         card.style.top = `${node.y}px`;
+        card.style.width = `${cardW}px`;
+        if (node.height && !node.collapsed) {
+          card.style.height = `${node.height}px`;
+        }
+
+        const pdfSearchHits = q ? findGlobalPdfSearchMatches(node, q) : [];
+        const textMatches =
+          q &&
+          (node.title.toLowerCase().includes(q) ||
+            node.content.toLowerCase().includes(q) ||
+            (node.annotations || []).some((a) => (a.quote || a.note || "").toLowerCase().includes(q)));
 
         if (node.id === selectedNodeId) card.classList.add("selected");
         if (linkMode && node.id === linkSourceId) card.classList.add("link-source");
-        if (q && (node.title.toLowerCase().includes(q) || node.content.toLowerCase().includes(q))) {
+        if (textMatches || pdfSearchHits.length > 0) {
           card.classList.add("search-match");
         }
 
+        // Card Header
         const header = document.createElement("div");
         header.className = "node-header";
         header.innerHTML = `
@@ -2014,7 +2077,8 @@
             <span class="node-title" title="${escapeHtml(node.title)}">${escapeHtml(node.title)}</span>
           </div>
           <div class="node-actions">
-            <button class="node-act-btn" title="Open / Attach PDF in Card" data-act="pdf">📄</button>
+            <button class="node-act-btn" title="Attach / Open PDF in Block" data-act="pdf">📄</button>
+            <button class="node-act-btn" title="Cycle Size (Compact / Reading / Wide)" data-act="size">↔</button>
             <button class="node-act-btn" title="Edit Block" data-act="edit">✏️</button>
             <button class="node-act-btn" title="Add Child" data-act="child">+</button>
             <button class="node-act-btn" title="Full Reader" data-act="read">⤢</button>
@@ -2054,20 +2118,44 @@
         });
 
         header.querySelectorAll(".node-act-btn").forEach((btn) => {
-          btn.addEventListener("click", (e) => {
+          btn.addEventListener("click", async (e) => {
             e.stopPropagation();
             const act = btn.dataset.act;
             selectNode(node.id);
             if (act === "pdf") {
               quickPdfTargetNodeId = node.id;
               document.getElementById("quick-pdf-input").click();
+            } else if (act === "size") {
+              pushHistory();
+              node.collapsed = false;
+              const curW = node.width || 340;
+              if (curW < 450) {
+                node.width = 500;
+                node.height = 560;
+              } else if (curW < 620) {
+                node.width = 680;
+                node.height = 720;
+              } else {
+                node.width = 340;
+                node.height = null;
+              }
+              await saveMapToDB(currentMap);
+              renderAll();
+            } else if (act === "edit") {
+              openBlockEditor(node.id);
+            } else if (act === "child") {
+              addChildNode(node.id);
+            } else if (act === "read") {
+              openBlockReader(node.id);
+            } else if (act === "del") {
+              deleteNode(node.id);
             }
-            if (act === "edit") openBlockEditor(node.id);
-            if (act === "child") addChildNode(node.id);
-            if (act === "read") openBlockReader(node.id);
-            if (act === "del") deleteNode(node.id);
           });
         });
+
+        // Scrollable Inner Area (Markdown + PDF Reader + Attachment Chips)
+        const scrollArea = document.createElement("div");
+        scrollArea.className = "node-scroll-content";
 
         const body = document.createElement("div");
         body.className = `node-body ${node.collapsed ? "collapsed" : ""}`;
@@ -2092,18 +2180,45 @@
           openBlockEditor(node.id);
         });
 
-        card.appendChild(header);
-        card.appendChild(body);
+        scrollArea.appendChild(body);
 
-        // In-Rectangle Interactive PDF Viewer (when node has PDF and is expanded)
-        if (hasExpandedPdf) {
-          node.pdfState = node.pdfState || { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" };
-          const activePdfEntry = pdfList[node.pdfState.activeIdx] || pdfList[0];
-          const pdfShell = buildInCardPdfViewer(node, activePdfEntry.att, activePdfEntry.idx);
-          card.appendChild(pdfShell);
+        // Global Search PDF Hit Indicator
+        if (pdfSearchHits.length > 0) {
+          const hitBanner = document.createElement("div");
+          hitBanner.className = "search-pdf-hit-badge";
+          const pagesStr = [...new Set(pdfSearchHits.map((h) => `p.${h.page}`))].slice(0, 6).join(", ");
+          hitBanner.textContent = `📄 PDF match on ${pagesStr} — tap to jump`;
+          hitBanner.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            const firstHit = pdfSearchHits[0];
+            const pdfListIdx = pdfList.findIndex((p) => p.att.pdfId === firstHit.pdfId);
+            node.pdfState = node.pdfState || { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" };
+            node.pdfState.activeIdx = Math.max(0, pdfListIdx);
+            node.pdfState.page = firstHit.page;
+            node.pdfState.searchQuery = searchQuery;
+            node.collapsed = false;
+            await saveMapToDB(currentMap);
+            renderAll();
+          });
+          scrollArea.appendChild(hitBanner);
         }
 
-        // Attachments Strip
+        // In-Rectangle Interactive PDF Reader (when PDF attached and card expanded)
+        if (hasExpandedPdf) {
+          node.pdfState = node.pdfState || {
+            activeIdx: 0,
+            page: 1,
+            zoom: 1.0,
+            filter: "normal",
+            searchQuery: "",
+            pinMode: false
+          };
+          const activePdfEntry = pdfList[node.pdfState.activeIdx] || pdfList[0];
+          const pdfShell = buildInCardPdfViewer(node, activePdfEntry.att, activePdfEntry.idx, false);
+          scrollArea.appendChild(pdfShell);
+        }
+
+        // Attachment Chips
         if (node.attachments && node.attachments.length > 0) {
           const attWrap = document.createElement("div");
           attWrap.className = "node-attachments";
@@ -2122,10 +2237,10 @@
               e.stopPropagation();
               if (isPdf) {
                 const pdfListIdx = pdfList.findIndex((p) => p.idx === idx);
-                node.pdfState = node.pdfState || { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" };
+                node.pdfState = node.pdfState || { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" };
                 node.pdfState.activeIdx = Math.max(0, pdfListIdx);
-                node.pdfState.page = 1;
                 node.collapsed = false;
+                if (!node.width || node.width < 460) node.width = 480;
                 saveMapToDB(currentMap);
                 renderAll();
               } else {
@@ -2134,10 +2249,12 @@
             });
             attWrap.appendChild(chip);
           });
-          card.appendChild(attWrap);
+          scrollArea.appendChild(attWrap);
         }
 
-        // Footer
+        card.appendChild(scrollArea);
+
+        // Footer (Color Swatches + Expand/Collapse)
         const footer = document.createElement("div");
         footer.className = "node-footer";
 
@@ -2170,12 +2287,15 @@
         toggleBtn.className = "expand-toggle";
         toggleBtn.textContent = node.collapsed
           ? pdfList.length > 0
-            ? `Open PDF & Text (${pdfList.length}) ⌄`
+            ? `Open PDF (${pdfList.length}) ⌄`
             : "Expand ⌄"
           : "Collapse ⌃";
         toggleBtn.addEventListener("click", async (e) => {
           e.stopPropagation();
           node.collapsed = !node.collapsed;
+          if (!node.collapsed && pdfList.length > 0 && (!node.width || node.width < 460)) {
+            node.width = 480;
+          }
           await saveMapToDB(currentMap);
           renderAll();
         });
@@ -2184,15 +2304,55 @@
         footer.appendChild(toggleBtn);
         card.appendChild(footer);
 
-        // Drag & Drop Files onto Card (.pdf, .md, .txt, images)
+        // Bottom-Right Corner Resize Handle (Mouse + Touch)
+        const resizeHandle = document.createElement("div");
+        resizeHandle.className = "node-resize-handle";
+        resizeHandle.title = "Drag corner to resize block";
+        resizeHandle.addEventListener("pointerdown", (e) => {
+          e.stopPropagation();
+          selectNode(node.id);
+          pushHistory();
+          node.collapsed = false;
+          resizingNode = node;
+          resizeStart = {
+            clientX: e.clientX,
+            clientY: e.clientY,
+            width: card.offsetWidth || node.width || 340,
+            height: card.offsetHeight || node.height || 240
+          };
+          resizeHandle.setPointerCapture(e.pointerId);
+        });
+
+        resizeHandle.addEventListener("pointermove", (e) => {
+          if (!resizingNode || resizingNode.id !== node.id) return;
+          const dx = (e.clientX - resizeStart.clientX) / cam.scale;
+          const dy = (e.clientY - resizeStart.clientY) / cam.scale;
+          const newW = Math.round(Math.min(1100, Math.max(280, resizeStart.width + dx)) / 10) * 10;
+          const newH = Math.round(Math.min(1200, Math.max(160, resizeStart.height + dy)) / 10) * 10;
+          node.width = newW;
+          node.height = newH;
+          card.style.width = `${newW}px`;
+          card.style.height = `${newH}px`;
+          renderEdges();
+        });
+
+        resizeHandle.addEventListener("pointerup", async () => {
+          if (resizingNode && resizingNode.id === node.id) {
+            resizingNode = null;
+            await saveMapToDB(currentMap);
+            renderAll();
+          }
+        });
+
+        card.appendChild(resizeHandle);
+
+        // Drag & Drop Files onto Card
         card.addEventListener("dragover", (e) => {
           e.preventDefault();
           e.stopPropagation();
           card.classList.add("drag-over-file");
         });
-        card.addEventListener("dragleave", () => {
-          card.classList.remove("drag-over-file");
-        });
+        card.addEventListener("dragleave", () => card.classList.remove("drag-over-file"));
         card.addEventListener("drop", async (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -2208,56 +2368,201 @@
       requestAnimationFrame(() => renderEdges());
     }
 
-    function buildInCardPdfViewer(node, att, attIdx) {
+    /* =========================================================================
+       5. IN-RECTANGLE INTERACTIVE PDF READER, TOC INDEX, SEARCH & ANNOTATIONS
+       ========================================================================= */
+    function buildInCardPdfViewer(node, att, attIdx, isFullscreen = false) {
       const shell = document.createElement("div");
       shell.className = "card-pdf-shell";
+      if (isFullscreen) {
+        shell.style.margin = "0";
+        shell.style.minHeight = "68dvh";
+      }
       shell.addEventListener("pointerdown", (e) => e.stopPropagation());
       shell.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
 
-      const state = node.pdfState || { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" };
+      node.pdfState = node.pdfState || {
+        activeIdx: 0,
+        page: 1,
+        zoom: 1.0,
+        filter: "normal",
+        searchQuery: "",
+        pinMode: false
+      };
+      node.annotations = node.annotations || [];
+      const state = node.pdfState;
 
+      // 1. PDF Toolbar
       const toolbar = document.createElement("div");
       toolbar.className = "card-pdf-toolbar";
       toolbar.innerHTML = `
         <div class="card-pdf-controls">
-          <button class="pdf-mini-btn" data-pdf-act="prev">◀</button>
-          <span data-pdf-role="page-info">Page ${state.page}</span>
-          <button class="pdf-mini-btn" data-pdf-act="next">▶</button>
+          <button class="pdf-mini-btn" data-pdf-act="prev" title="Previous Page">◀</button>
+          <input type="number" class="pdf-page-input" data-pdf-role="page-input" min="1" value="${state.page || 1}" />
+          <span data-pdf-role="page-total">/ ?</span>
+          <button class="pdf-mini-btn" data-pdf-act="next" title="Next Page">▶</button>
         </div>
         <div class="card-pdf-controls">
-          <button class="pdf-mini-btn" data-pdf-act="zoom-out">−</button>
-          <span data-pdf-role="zoom-info">${Math.round((state.scale || 1) * 100)}%</span>
-          <button class="pdf-mini-btn" data-pdf-act="zoom-in">+</button>
-          <button class="pdf-mini-btn" data-pdf-act="fit">Fit</button>
-          <button class="pdf-mini-btn" data-pdf-act="search-toggle" title="Search text in PDF">🔍</button>
-          <button class="pdf-mini-btn" data-pdf-act="fullscreen" title="Fullscreen PDF Reader">⛶</button>
+          <button class="pdf-mini-btn" data-pdf-act="zoom-out" title="Zoom Out">−</button>
+          <span data-pdf-role="zoom-info">${Math.round((state.zoom || 1) * 100)}%</span>
+          <button class="pdf-mini-btn" data-pdf-act="zoom-in" title="Zoom In">+</button>
+          <button class="pdf-mini-btn" data-pdf-act="fit" title="Fit Width">Fit</button>
+          <button class="pdf-mini-btn" data-pdf-act="filter" title="Toggle Normal / Sepia / Night Filter">🌗</button>
+          <button class="pdf-mini-btn" data-pdf-act="toc" title="Table of Contents Index">📑 TOC</button>
+          <button class="pdf-mini-btn" data-pdf-act="annots" title="Highlights &amp; Pin Notes">🖍️ Notes</button>
+          <button class="pdf-mini-btn ${state.pinMode ? "active" : ""}" data-pdf-act="pin-toggle" title="Tap Page to Place Pin Note">📌 Pin</button>
+          <button class="pdf-mini-btn" data-pdf-act="search-toggle" title="Search Full-Text Index">🔍</button>
+          ${!isFullscreen ? `<button class="pdf-mini-btn" data-pdf-act="fullscreen" title="Fullscreen Reader">⛶</button>` : ""}
         </div>
       `;
 
-      const searchBar = document.createElement("div");
-      searchBar.className = "card-pdf-search-bar";
-      searchBar.style.display = state.searchOpen ? "flex" : "none";
-      searchBar.innerHTML = `
-        <input type="text" placeholder="Search text inside PDF..." value="${escapeHtml(state.searchQuery || "")}" />
-        <button class="pdf-mini-btn" data-pdf-act="run-search">Find</button>
+      // 2. Collapsible Drawer (Search / TOC / Annotations List)
+      const drawer = document.createElement("div");
+      drawer.className = "card-pdf-drawer";
+      drawer.style.display = "none";
+
+      // 3. PDF Stage (Canvas + SVG Highlight Overlay + Pin Markers + Selectable Text Layer)
+      const stage = document.createElement("div");
+      stage.className = "card-pdf-stage" + (state.pinMode ? " pin-cursor" : "");
+      if (isFullscreen) stage.style.maxHeight = "60dvh";
+      stage.innerHTML = `<div style="color:#cbd5e1;font-size:12px;padding:24px;">Loading PDF &amp; building search index...</div>`;
+
+      // 4. Text Selection Action Bar (Highlight Colors + Extract to Child Block)
+      const selBar = document.createElement("div");
+      selBar.className = "pdf-selection-bar";
+      selBar.style.display = "none";
+      selBar.innerHTML = `
+        <div style="display:flex;align-items:center;gap:5px;">
+          <span>Highlight:</span>
+          <span class="hl-dot" style="background:#facc15;" data-hl-color="yellow" title="Yellow Highlight"></span>
+          <span class="hl-dot" style="background:#4ade80;" data-hl-color="green" title="Green Highlight"></span>
+          <span class="hl-dot" style="background:#f472b6;" data-hl-color="pink" title="Pink Highlight"></span>
+          <span class="hl-dot" style="background:#60a5fa;" data-hl-color="blue" title="Blue Highlight"></span>
+        </div>
+        <button class="pdf-mini-btn active" data-pdf-act="extract-child">+ Extract to Child Block</button>
       `;
 
-      const stage = document.createElement("div");
-      stage.className = "card-pdf-stage";
-      stage.innerHTML = `<div style="color:#cbd5e1;font-size:12px;padding:24px;">Loading PDF pages...</div>`;
-
-      const snippetBox = document.createElement("div");
-      snippetBox.className = "pdf-search-snippet";
-      snippetBox.style.display = "none";
-
       shell.appendChild(toolbar);
-      shell.appendChild(searchBar);
+      shell.appendChild(drawer);
       shell.appendChild(stage);
-      shell.appendChild(snippetBox);
+      shell.appendChild(selBar);
+
+      let pendingSelectionData = null;
 
       const rerenderPage = async (persist = false) => {
         if (persist) await saveMapToDB(currentMap);
-        await renderPdfPageIntoStage(node, att, stage, toolbar, snippetBox);
+        await renderPdfPageIntoStage(node, att, stage, toolbar, drawer, (selInfo) => {
+          pendingSelectionData = selInfo;
+          selBar.style.display = selInfo ? "flex" : "none";
+        });
+      };
+
+      // Highlight & Extract to Child Block Handlers
+      selBar.querySelectorAll("[data-hl-color]").forEach((dot) => {
+        dot.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          if (!pendingSelectionData) return;
+          pushHistory();
+          node.annotations.push({
+            id: "ann-" + Date.now().toString(36),
+            pdfId: att.pdfId,
+            type: "highlight",
+            page: pendingSelectionData.page,
+            color: dot.dataset.hlColor,
+            rects: pendingSelectionData.rects,
+            quote: pendingSelectionData.quote,
+            createdAt: Date.now()
+          });
+          window.getSelection()?.removeAllRanges();
+          selBar.style.display = "none";
+          pendingSelectionData = null;
+          await rerenderPage(true);
+          showToast("Saved PDF highlight");
+        });
+      });
+
+      selBar.querySelector("[data-pdf-act='extract-child']").addEventListener("click", async (e) => {
+        e.stopPropagation();
+        if (!pendingSelectionData) return;
+        const quote = pendingSelectionData.quote;
+        const pageNum = pendingSelectionData.page;
+        window.getSelection()?.removeAllRanges();
+        selBar.style.display = "none";
+        pendingSelectionData = null;
+
+        pushHistory();
+        const newId = "n-" + Date.now().toString(36);
+        const siblings = currentMap.edges.filter((ed) => ed.source === node.id && ed.type === "tree");
+        const childNode = {
+          id: newId,
+          title: `Excerpt (p. ${pageNum}) — ${att.name.slice(0, 22)}`,
+          color: node.color || "blue",
+          x: node.x + (node.width || 480) + 70,
+          y: node.y + siblings.length * 190,
+          width: 340,
+          height: null,
+          collapsed: false,
+          content: `> "${quote}"\n>\n> — *${att.name}*, **Page ${pageNum}**\n\n**Notes:** `,
+          attachments: [],
+          pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+          annotations: []
+        };
+        currentMap.nodes.push(childNode);
+        currentMap.edges.push({
+          id: "e-" + Date.now().toString(36),
+          source: node.id,
+          target: newId,
+          type: "tree",
+          color: "#64748b"
+        });
+        selectedNodeId = newId;
+        await saveMapToDB(currentMap);
+        renderAll();
+        showToast(`Extracted child block from Page ${pageNum}`);
+      });
+
+      // Toolbar Controls
+      const pageInput = toolbar.querySelector("[data-pdf-role='page-input']");
+      pageInput.addEventListener("change", async () => {
+        const total = Number(stage.dataset.totalPages || 1);
+        state.page = Math.min(Math.max(1, Number(pageInput.value) || 1), total);
+        await rerenderPage(true);
+      });
+
+      let activeDrawerTab = null;
+      const toggleDrawerTab = async (tabName) => {
+        if (activeDrawerTab === tabName && drawer.style.display !== "none") {
+          drawer.style.display = "none";
+          activeDrawerTab = null;
+          return;
+        }
+        activeDrawerTab = tabName;
+        drawer.style.display = "block";
+
+        if (tabName === "search") {
+          drawer.innerHTML = `
+            <div class="card-pdf-search-bar">
+              <input type="text" placeholder="Search full-text PDF index..." value="${escapeHtml(state.searchQuery || "")}" />
+              <button class="pdf-mini-btn active" data-run-pdf-search>Find</button>
+            </div>
+            <div data-pdf-search-results style="margin-top:6px;"></div>
+          `;
+          const inp = drawer.querySelector("input");
+          const resBox = drawer.querySelector("[data-pdf-search-results]");
+          const doFind = async () => {
+            state.searchQuery = inp.value.trim();
+            await runInCardPdfSearch(node, att, state.searchQuery, resBox, rerenderPage);
+          };
+          drawer.querySelector("[data-run-pdf-search]").addEventListener("click", doFind);
+          inp.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") doFind();
+          });
+          if (state.searchQuery) await doFind();
+        } else if (tabName === "toc") {
+          await renderPdfTocIntoDrawer(node, att, drawer, rerenderPage);
+        } else if (tabName === "annots") {
+          renderPdfAnnotationsDrawer(node, att, drawer, rerenderPage);
+        }
       };
 
       toolbar.querySelectorAll("[data-pdf-act]").forEach((btn) => {
@@ -2274,103 +2579,173 @@
               await rerenderPage(true);
             }
           } else if (act === "zoom-out") {
-            state.scale = Math.max(0.5, Number(((state.scale || 1) - 0.15).toFixed(2)));
+            state.zoom = Math.max(0.5, Number(((state.zoom || 1) - 0.15).toFixed(2)));
             await rerenderPage(true);
           } else if (act === "zoom-in") {
-            state.scale = Math.min(2.4, Number(((state.scale || 1) + 0.15).toFixed(2)));
+            state.zoom = Math.min(2.6, Number(((state.zoom || 1) + 0.15).toFixed(2)));
             await rerenderPage(true);
           } else if (act === "fit") {
-            state.scale = 1.0;
+            state.zoom = 1.0;
             await rerenderPage(true);
+          } else if (act === "filter") {
+            const modes = ["normal", "sepia", "night"];
+            const nextIdx = (modes.indexOf(state.filter || "normal") + 1) % modes.length;
+            state.filter = modes[nextIdx];
+            await rerenderPage(true);
+            showToast(`Reading filter: ${state.filter}`);
+          } else if (act === "toc") {
+            await toggleDrawerTab("toc");
+          } else if (act === "annots") {
+            await toggleDrawerTab("annots");
+          } else if (act === "pin-toggle") {
+            state.pinMode = !state.pinMode;
+            btn.classList.toggle("active", state.pinMode);
+            stage.classList.toggle("pin-cursor", state.pinMode);
+            if (state.pinMode) showToast("Pin mode: tap anywhere on the PDF page to drop a note");
           } else if (act === "search-toggle") {
-            state.searchOpen = !state.searchOpen;
-            searchBar.style.display = state.searchOpen ? "flex" : "none";
+            await toggleDrawerTab("search");
           } else if (act === "fullscreen") {
             openFullscreenPdfModal(node, att, attIdx);
           }
         });
       });
 
-      const searchInput = searchBar.querySelector("input");
-      const runSearch = async () => {
-        const query = searchInput.value.trim();
-        state.searchQuery = query;
-        await searchInsidePdf(node, att, query, snippetBox, rerenderPage);
-      };
-      searchBar.querySelector("[data-pdf-act='run-search']").addEventListener("click", runSearch);
-      searchInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") runSearch();
-      });
-
-      // Kick off initial render
-      setTimeout(() => renderPdfPageIntoStage(node, att, stage, toolbar, snippetBox), 0);
+      setTimeout(() => rerenderPage(false), 0);
       return shell;
     }
 
-    async function getLoadedPdfDocument(att) {
-      const cacheKey = att.blobId || att.name + "_" + (att.dataUrl?.length || 0);
+    async function ensurePdfDocumentAndIndex(att) {
+      const accountKey = getCurrentAccountKey();
+      const pdfId = att.pdfId;
+      const cacheKey = `${accountKey}::${pdfId}`;
       if (pdfDocCache.has(cacheKey)) return pdfDocCache.get(cacheKey);
 
-      let dataUrl = att.dataUrl;
-      if (!dataUrl && att.blobId) {
-        dataUrl = await getBlobFromDB(`${getCurrentAccountKey()}::${att.blobId}`);
-        if (dataUrl) att.dataUrl = dataUrl;
+      // 1. Check local IndexedDB `pdfs` binary store
+      let record = await getPdfBinaryFromDB(pdfId, accountKey);
+      let arrayBuffer = record?.buffer || null;
+
+      // 2. Fallback: legacy inline dataUrl if present
+      if (!arrayBuffer && att.dataUrl) {
+        const base64 = att.dataUrl.split(",")[1];
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        arrayBuffer = bytes.buffer;
+        await putPdfBinaryInDB(pdfId, arrayBuffer, att.name, accountKey);
       }
-      if (!dataUrl) throw new Error("PDF data not found");
 
-      const base64 = dataUrl.split(",")[1];
-      const binary = atob(base64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      // 3. Two-Tier Cloud Fetch: Pull binary `pdf-<pdfId>.pdf` from Google Drive on demand
+      if (!arrayBuffer && getActiveAccount()) {
+        arrayBuffer = await fetchPdfBinaryFromDrive(pdfId, att.name);
+      }
 
-      const loadingTask = pdfjsLib.getDocument({ data: bytes });
+      if (!arrayBuffer) {
+        throw new Error("PDF_NOT_LOCAL");
+      }
+
+      const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer.slice(0) });
       const pdfDoc = await loadingTask.promise;
       pdfDocCache.set(cacheKey, pdfDoc);
+
+      // Build background page-level search index if not cached yet
+      if (!pdfTextIndexCache.has(cacheKey)) {
+        buildPdfSearchIndex(pdfDoc, cacheKey);
+      }
+
       return pdfDoc;
     }
 
-    async function renderPdfPageIntoStage(node, att, stage, toolbar, snippetBox) {
+    async function buildPdfSearchIndex(pdfDoc, cacheKey) {
+      const pagesIndex = [];
+      for (let p = 1; p <= pdfDoc.numPages; p++) {
+        try {
+          const page = await pdfDoc.getPage(p);
+          const tc = await page.getTextContent();
+          const text = tc.items.map((it) => it.str).join(" ");
+          pagesIndex.push({ page: p, text });
+        } catch (e) {
+          pagesIndex.push({ page: p, text: "" });
+        }
+      }
+      pdfTextIndexCache.set(cacheKey, pagesIndex);
+    }
+
+    async function renderPdfPageIntoStage(node, att, stage, toolbar, drawer, onSelectionChange) {
       if (!window.pdfjsLib) {
-        stage.innerHTML = `<div style="color:#fca5a5;padding:16px;font-size:12px;">PDF.js library unavailable offline.</div>`;
+        stage.innerHTML = `<div style="color:#fca5a5;padding:16px;font-size:12px;">PDF.js unavailable offline.</div>`;
         return;
       }
+
       try {
-        const pdfDoc = await getLoadedPdfDocument(att);
+        const pdfDoc = await ensurePdfDocumentAndIndex(att);
         const totalPages = pdfDoc.numPages;
         stage.dataset.totalPages = String(totalPages);
 
-        const state = node.pdfState || { page: 1, scale: 1.0 };
+        const state = node.pdfState || { page: 1, zoom: 1.0, filter: "normal" };
         state.page = Math.min(Math.max(1, state.page || 1), totalPages);
 
-        const pageInfo = toolbar.querySelector("[data-pdf-role='page-info']");
+        const pageInput = toolbar.querySelector("[data-pdf-role='page-input']");
+        const pageTotal = toolbar.querySelector("[data-pdf-role='page-total']");
         const zoomInfo = toolbar.querySelector("[data-pdf-role='zoom-info']");
-        if (pageInfo) pageInfo.textContent = `Page ${state.page} / ${totalPages}`;
-        if (zoomInfo) zoomInfo.textContent = `${Math.round((state.scale || 1) * 100)}%`;
+        if (pageInput) {
+          pageInput.value = String(state.page);
+          pageInput.max = String(totalPages);
+        }
+        if (pageTotal) pageTotal.textContent = `/ ${totalPages}`;
+        if (zoomInfo) zoomInfo.textContent = `${Math.round((state.zoom || 1) * 100)}%`;
 
         const page = await pdfDoc.getPage(state.page);
         const unscaledVp = page.getViewport({ scale: 1 });
-        const containerWidth = Math.max(280, (stage.clientWidth || 410) - 20);
+        const containerWidth = Math.max(250, (stage.clientWidth || 430) - 20);
         const baseScale = containerWidth / unscaledVp.width;
-        const effectiveScale = baseScale * (state.scale || 1.0);
+        const effectiveScale = baseScale * (state.zoom || 1.0);
         const viewport = page.getViewport({ scale: effectiveScale });
 
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         const wrap = document.createElement("div");
         wrap.className = "pdf-canvas-wrap";
-        wrap.style.width = `${Math.floor(viewport.width)}px`;
-        wrap.style.height = `${Math.floor(viewport.height)}px`;
+        if (state.filter === "sepia") wrap.classList.add("filter-sepia");
+        if (state.filter === "night") wrap.classList.add("filter-night");
+
+        const wPx = Math.floor(viewport.width);
+        const hPx = Math.floor(viewport.height);
+        wrap.style.width = `${wPx}px`;
+        wrap.style.height = `${hPx}px`;
 
         const canvas = document.createElement("canvas");
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        canvas.width = Math.floor(wPx * dpr);
+        canvas.height = Math.floor(hPx * dpr);
+        canvas.style.width = `${wPx}px`;
+        canvas.style.height = `${hPx}px`;
 
         const ctx = canvas.getContext("2d");
         ctx.scale(dpr, dpr);
         await page.render({ canvasContext: ctx, viewport }).promise;
 
-        // Render selectable text layer
+        // Render SVG Highlight Layer
+        const pageAnnots = (node.annotations || []).filter(
+          (a) => a.pdfId === att.pdfId && a.page === state.page
+        );
+        const svgOverlay = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svgOverlay.setAttribute("class", "pdf-annot-overlay");
+        svgOverlay.setAttribute("viewBox", "0 0 1 1");
+        svgOverlay.setAttribute("preserveAspectRatio", "none");
+
+        pageAnnots
+          .filter((a) => a.type === "highlight")
+          .forEach((hl) => {
+            (hl.rects || []).forEach((r) => {
+              const rectEl = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+              rectEl.setAttribute("x", String(r.x));
+              rectEl.setAttribute("y", String(r.y));
+              rectEl.setAttribute("width", String(r.w));
+              rectEl.setAttribute("height", String(r.h));
+              rectEl.setAttribute("fill", HIGHLIGHT_COLORS[hl.color] || HIGHLIGHT_COLORS.yellow);
+              svgOverlay.appendChild(rectEl);
+            });
+          });
+
+        // Render Selectable Text Layer
         const textLayerDiv = document.createElement("div");
         textLayerDiv.className = "pdf-text-layer";
         const textContent = await page.getTextContent();
@@ -2383,75 +2758,291 @@
           });
         }
 
+        // Capture Text Selection for Highlight / Extract to Child Block
+        const checkSelection = () => {
+          const sel = window.getSelection();
+          if (!sel || sel.isCollapsed || !sel.rangeCount) {
+            onSelectionChange(null);
+            return;
+          }
+          const range = sel.getRangeAt(0);
+          if (!textLayerDiv.contains(range.commonAncestorContainer)) {
+            onSelectionChange(null);
+            return;
+          }
+          const quote = sel.toString().trim();
+          if (!quote) {
+            onSelectionChange(null);
+            return;
+          }
+          const wrapRect = wrap.getBoundingClientRect();
+          const clientRects = Array.from(range.getClientRects());
+          const normRects = clientRects
+            .filter((cr) => cr.width > 1 && cr.height > 1)
+            .map((cr) => ({
+              x: Number(((cr.left - wrapRect.left) / wrapRect.width).toFixed(4)),
+              y: Number(((cr.top - wrapRect.top) / wrapRect.height).toFixed(4)),
+              w: Number((cr.width / wrapRect.width).toFixed(4)),
+              h: Number((cr.height / wrapRect.height).toFixed(4))
+            }));
+          onSelectionChange({ page: state.page, quote, rects: normRects });
+        };
+
+        textLayerDiv.addEventListener("mouseup", checkSelection);
+        textLayerDiv.addEventListener("touchend", () => setTimeout(checkSelection, 60));
+
+        // Pin Placement Click Handler when Pin Mode is active
+        wrap.addEventListener("click", (e) => {
+          if (!state.pinMode) return;
+          e.stopPropagation();
+          const rect = wrap.getBoundingClientRect();
+          const nx = Number(((e.clientX - rect.left) / rect.width).toFixed(4));
+          const ny = Number(((e.clientY - rect.top) / rect.height).toFixed(4));
+
+          state.pinMode = false;
+          stage.classList.remove("pin-cursor");
+          openPinNoteModal(node, att.pdfId, state.page, nx, ny, null, async () => {
+            await renderPdfPageIntoStage(node, att, stage, toolbar, drawer, onSelectionChange);
+          });
+        });
+
         wrap.appendChild(canvas);
+        wrap.appendChild(svgOverlay);
         wrap.appendChild(textLayerDiv);
+
+        // Render Numbered Pin Markers
+        const pagePins = pageAnnots.filter((a) => a.type === "pin");
+        pagePins.forEach((pin, pIdx) => {
+          const marker = document.createElement("div");
+          marker.className = "pdf-pin-marker";
+          marker.style.left = `${pin.x * 100}%`;
+          marker.style.top = `${pin.y * 100}%`;
+          marker.textContent = String(pIdx + 1);
+          marker.title = pin.note || `Pin #${pIdx + 1}`;
+          marker.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openPinNoteModal(node, att.pdfId, state.page, pin.x, pin.y, pin, async () => {
+              await renderPdfPageIntoStage(node, att, stage, toolbar, drawer, onSelectionChange);
+            });
+          });
+          wrap.appendChild(marker);
+        });
+
         stage.innerHTML = "";
         stage.appendChild(wrap);
         renderEdges();
       } catch (err) {
-        stage.innerHTML = `<div style="color:#fca5a5;padding:16px;font-size:12px;">PDF render error: ${escapeHtml(err.message)}</div>`;
+        if (err.message === "PDF_NOT_LOCAL") {
+          stage.innerHTML = `
+            <div style="text-align:center;padding:24px;color:#e2e8f0;font-size:12px;">
+              <div style="margin-bottom:8px;">☁️ Binary PDF <strong>${escapeHtml(att.name)}</strong> is stored in Google Drive.</div>
+              <button class="pdf-mini-btn active" data-fetch-cloud-pdf>⬇ Fetch PDF from Drive</button>
+            </div>
+          `;
+          stage.querySelector("[data-fetch-cloud-pdf]")?.addEventListener("click", async () => {
+            const buf = await fetchPdfBinaryFromDrive(att.pdfId, att.name, true);
+            if (buf) {
+              await renderPdfPageIntoStage(node, att, stage, toolbar, drawer, onSelectionChange);
+            }
+          });
+        } else {
+          stage.innerHTML = `<div style="color:#fca5a5;padding:16px;font-size:12px;">PDF render error: ${escapeHtml(err.message)}</div>`;
+        }
       }
     }
 
-    async function searchInsidePdf(node, att, query, snippetBox, rerenderPage) {
-      if (!query) {
-        snippetBox.style.display = "none";
-        return;
-      }
+    async function renderPdfTocIntoDrawer(node, att, drawer, rerenderPage) {
+      drawer.innerHTML = `<div style="color:#94a3b8;">Extracting PDF Table of Contents...</div>`;
       try {
-        const pdfDoc = await getLoadedPdfDocument(att);
-        const qLower = query.toLowerCase();
-        const matches = [];
-
-        for (let p = 1; p <= pdfDoc.numPages; p++) {
-          const page = await pdfDoc.getPage(p);
-          const tc = await page.getTextContent();
-          const fullText = tc.items.map((it) => it.str).join(" ");
-          const idx = fullText.toLowerCase().indexOf(qLower);
-          if (idx >= 0) {
-            const start = Math.max(0, idx - 35);
-            const end = Math.min(fullText.length, idx + query.length + 55);
-            matches.push({ page: p, excerpt: fullText.slice(start, end) });
-          }
-        }
-
-        snippetBox.style.display = "block";
-        if (matches.length === 0) {
-          snippetBox.innerHTML = `No matches for <strong>"${escapeHtml(query)}"</strong>.`;
+        const pdfDoc = await ensurePdfDocumentAndIndex(att);
+        const outline = await pdfDoc.getOutline();
+        if (!outline || outline.length === 0) {
+          drawer.innerHTML = `<div style="color:#94a3b8;">No embedded bookmarks/TOC in this PDF. Use 🔍 to search text.</div>`;
           return;
         }
 
-        snippetBox.innerHTML = matches
+        const flatItems = [];
+        async function flattenOutline(items, depth) {
+          for (const item of items) {
+            let pageNum = null;
+            try {
+              let dest = item.dest;
+              if (typeof dest === "string") dest = await pdfDoc.getDestination(dest);
+              if (Array.isArray(dest) && dest[0]) {
+                const pageIdx = await pdfDoc.getPageIndex(dest[0]);
+                pageNum = pageIdx + 1;
+              }
+            } catch (e) {}
+            flatItems.push({ title: item.title, depth, pageNum });
+            if (item.items && item.items.length > 0 && flatItems.length < 120) {
+              await flattenOutline(item.items, depth + 1);
+            }
+          }
+        }
+        await flattenOutline(outline, 0);
+
+        drawer.innerHTML = flatItems
           .map(
-            (m) =>
-              `<div style="margin-bottom:4px;cursor:pointer;" data-jump-page="${m.page}"><strong>Page ${m.page}:</strong> …${escapeHtml(m.excerpt)}…</div>`
+            (it) =>
+              `<button class="toc-item-btn" style="padding-left:${6 + it.depth * 14}px;" data-toc-page="${it.pageNum || 1}">
+                ${escapeHtml(it.title)} ${it.pageNum ? `<span style="color:#93c5fd;float:right;">p.${it.pageNum}</span>` : ""}
+              </button>`
           )
           .join("");
 
-        snippetBox.querySelectorAll("[data-jump-page]").forEach((el) => {
-          el.addEventListener("click", async () => {
-            node.pdfState.page = Number(el.dataset.jumpPage);
+        drawer.querySelectorAll("[data-toc-page]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            node.pdfState.page = Number(btn.dataset.tocPage) || 1;
             await rerenderPage(true);
           });
         });
-
-        // Automatically jump to first matching page
-        node.pdfState.page = matches[0].page;
-        await rerenderPage(true);
       } catch (e) {
-        snippetBox.style.display = "block";
-        snippetBox.textContent = "Search error: " + e.message;
+        drawer.innerHTML = `<div style="color:#fca5a5;">TOC error: ${escapeHtml(e.message)}</div>`;
       }
+    }
+
+    function renderPdfAnnotationsDrawer(node, att, drawer, rerenderPage) {
+      const items = (node.annotations || []).filter((a) => a.pdfId === att.pdfId);
+      if (items.length === 0) {
+        drawer.innerHTML = `<div style="color:#94a3b8;">No highlights or pins yet. Select PDF text to highlight or tap 📌 Pin to drop a note.</div>`;
+        return;
+      }
+
+      drawer.innerHTML = items
+        .map(
+          (a) => `
+          <div class="ann-list-row">
+            <div style="flex:1;min-width:0;cursor:pointer;" data-jump-ann-page="${a.page}">
+              <div style="font-weight:700;color:#93c5fd;">${a.type === "pin" ? "📌 Pin Note" : "🖍️ Highlight"} • Page ${a.page}</div>
+              <div style="color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.quote || a.note || "")}</div>
+            </div>
+            <button class="pdf-mini-btn" data-del-ann-id="${a.id}" title="Delete Annotation">✕</button>
+          </div>
+        `
+        )
+        .join("");
+
+      drawer.querySelectorAll("[data-jump-ann-page]").forEach((el) => {
+        el.addEventListener("click", async () => {
+          node.pdfState.page = Number(el.dataset.jumpAnnPage);
+          await rerenderPage(true);
+        });
+      });
+
+      drawer.querySelectorAll("[data-del-ann-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          pushHistory();
+          node.annotations = node.annotations.filter((a) => a.id !== btn.dataset.delAnnId);
+          renderPdfAnnotationsDrawer(node, att, drawer, rerenderPage);
+          await rerenderPage(true);
+        });
+      });
+    }
+
+    async function runInCardPdfSearch(node, att, query, resBox, rerenderPage) {
+      if (!query) {
+        resBox.innerHTML = "";
+        return;
+      }
+      const pdfDoc = await ensurePdfDocumentAndIndex(att);
+      const cacheKey = `${getCurrentAccountKey()}::${att.pdfId}`;
+      if (!pdfTextIndexCache.has(cacheKey)) {
+        await buildPdfSearchIndex(pdfDoc, cacheKey);
+      }
+      const pagesIndex = pdfTextIndexCache.get(cacheKey) || [];
+      const qLower = query.toLowerCase();
+      const matches = [];
+
+      pagesIndex.forEach((pObj) => {
+        const idx = pObj.text.toLowerCase().indexOf(qLower);
+        if (idx >= 0) {
+          const start = Math.max(0, idx - 30);
+          const end = Math.min(pObj.text.length, idx + query.length + 50);
+          matches.push({ page: pObj.page, excerpt: pObj.text.slice(start, end) });
+        }
+      });
+
+      if (matches.length === 0) {
+        resBox.innerHTML = `<div style="color:#94a3b8;">No matches for "${escapeHtml(query)}".</div>`;
+        return;
+      }
+
+      resBox.innerHTML = matches
+        .slice(0, 25)
+        .map(
+          (m) =>
+            `<div style="padding:3px 4px;cursor:pointer;border-bottom:1px solid #334155;" data-search-jump="${m.page}">
+              <strong style="color:#93c5fd;">Page ${m.page}:</strong> …${escapeHtml(m.excerpt)}…
+            </div>`
+        )
+        .join("");
+
+      resBox.querySelectorAll("[data-search-jump]").forEach((el) => {
+        el.addEventListener("click", async () => {
+          node.pdfState.page = Number(el.dataset.searchJump);
+          await rerenderPage(true);
+        });
+      });
+
+      node.pdfState.page = matches[0].page;
+      await rerenderPage(true);
+    }
+
+    function openPinNoteModal(node, pdfId, page, nx, ny, existingPin, onDone) {
+      const titleEl = document.getElementById("pin-modal-title");
+      const textEl = document.getElementById("pin-note-textarea");
+      const delBtn = document.getElementById("btn-delete-pin");
+      const saveBtn = document.getElementById("btn-save-pin");
+
+      titleEl.textContent = `📌 Pin Note — Page ${page}`;
+      textEl.value = existingPin ? existingPin.note || "" : "";
+      delBtn.style.display = existingPin ? "inline-flex" : "none";
+
+      delBtn.onclick = async () => {
+        pushHistory();
+        node.annotations = (node.annotations || []).filter((a) => a.id !== existingPin.id);
+        await saveMapToDB(currentMap);
+        closeModal("modal-pin-note");
+        if (onDone) await onDone();
+        showToast("Pin deleted");
+      };
+
+      saveBtn.onclick = async () => {
+        const noteText = textEl.value.trim();
+        if (!noteText) {
+          closeModal("modal-pin-note");
+          return;
+        }
+        pushHistory();
+        node.annotations = node.annotations || [];
+        if (existingPin) {
+          existingPin.note = noteText;
+        } else {
+          node.annotations.push({
+            id: "pin-" + Date.now().toString(36),
+            pdfId,
+            type: "pin",
+            page,
+            x: nx,
+            y: ny,
+            note: noteText,
+            createdAt: Date.now()
+          });
+        }
+        await saveMapToDB(currentMap);
+        closeModal("modal-pin-note");
+        if (onDone) await onDone();
+        showToast("Pin note saved");
+      };
+
+      openModal("modal-pin-note");
     }
 
     function openFullscreenPdfModal(node, att, attIdx) {
       document.getElementById("reader-title").textContent = `📄 ${att.name}`;
       const body = document.getElementById("reader-body");
       body.innerHTML = "";
-      const viewer = buildInCardPdfViewer(node, att, attIdx);
-      viewer.style.margin = "0";
-      const stage = viewer.querySelector(".card-pdf-stage");
-      if (stage) stage.style.maxHeight = "66dvh";
+      const viewer = buildInCardPdfViewer(node, att, attIdx, true);
       body.appendChild(viewer);
       document.getElementById("reader-edit-btn").onclick = () => {
         closeModal("modal-reader");
@@ -2471,8 +3062,8 @@
           nodeMap.set(id, {
             x: n.x,
             y: n.y,
-            w: el.offsetWidth || 330,
-            h: el.offsetHeight || 160
+            w: el.offsetWidth || n.width || 340,
+            h: el.offsetHeight || n.height || 160
           });
         }
       });
@@ -2532,7 +3123,7 @@
     }
 
     /* =========================================================================
-       5. NODE, LINK, LAYOUT & SEARCH OPERATIONS
+       6. NODE, LINK, LAYOUT & SEARCH OPERATIONS
        ========================================================================= */
     function selectNode(id) {
       selectedNodeId = id;
@@ -2550,12 +3141,15 @@
         id: newId,
         title: `Sub-Concept ${currentMap.nodes.length + 1}`,
         color: parent ? parent.color : "blue",
-        x: parent ? parent.x + 400 : 120,
+        x: parent ? parent.x + (parent.width || 340) + 70 : 120,
         y: parent ? parent.y + siblings.length * 190 : 160,
+        width: 340,
+        height: null,
         collapsed: false,
         content: "Write Markdown notes or LaTeX equations like $E = mc^2$ here.",
         attachments: [],
-        pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+        pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+        annotations: []
       };
       currentMap.nodes.push(newNode);
       if (parent) {
@@ -2575,7 +3169,7 @@
     async function addFreeNode() {
       pushHistory();
       const newId = "n-" + Date.now().toString(36);
-      const centerX = Math.round(((window.innerWidth / 2 - cam.x) / cam.scale - 165) / 10) * 10;
+      const centerX = Math.round(((window.innerWidth / 2 - cam.x) / cam.scale - 170) / 10) * 10;
       const centerY = Math.round(((window.innerHeight / 2 - cam.y) / cam.scale - 80) / 10) * 10;
       currentMap.nodes.push({
         id: newId,
@@ -2583,10 +3177,13 @@
         color: "slate",
         x: Math.max(40, centerX),
         y: Math.max(110, centerY),
+        width: 340,
+        height: null,
         collapsed: false,
         content: "Independent research note or theorem block.",
         attachments: [],
-        pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+        pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+        annotations: []
       });
       selectedNodeId = newId;
       await saveMapToDB(currentMap);
@@ -2658,12 +3255,15 @@
       const q = val.trim().toLowerCase();
       if (!q) return;
       const match = currentMap.nodes.find(
-        (n) => n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)
+        (n) =>
+          n.title.toLowerCase().includes(q) ||
+          n.content.toLowerCase().includes(q) ||
+          findGlobalPdfSearchMatches(n, q).length > 0
       );
       if (match) {
         selectNode(match.id);
-        cam.x = window.innerWidth / 2 - (match.x + 165) * cam.scale;
-        cam.y = window.innerHeight / 2 - (match.y + 80) * cam.scale;
+        cam.x = window.innerWidth / 2 - (match.x + (match.width || 340) / 2) * cam.scale;
+        cam.y = window.innerHeight / 2 - (match.y + 100) * cam.scale;
         applyCamera();
       }
     }
@@ -2691,14 +3291,14 @@
           visited.add(node.id);
           const kids = childrenOf(node.id).filter((k) => !visited.has(k.id));
           if (kids.length === 0) {
-            node.x = 80 + depth * 410;
+            node.x = 80 + depth * 430;
             node.y = rowY;
-            rowY += 220;
+            rowY += 230;
           } else {
             const startY = rowY;
             kids.forEach((k) => placeH(k, depth + 1));
-            const endY = rowY - 220;
-            node.x = 80 + depth * 410;
+            const endY = rowY - 230;
+            node.x = 80 + depth * 430;
             node.y = Math.round((startY + endY) / 2);
           }
         }
@@ -2707,7 +3307,7 @@
           if (!visited.has(n.id)) {
             n.x = 80;
             n.y = rowY;
-            rowY += 220;
+            rowY += 230;
           }
         });
       } else if (mode === "vertical") {
@@ -2717,14 +3317,14 @@
           const kids = childrenOf(node.id).filter((k) => !visited.has(k.id));
           if (kids.length === 0) {
             node.x = colX;
-            node.y = 120 + depth * 260;
-            colX += 380;
+            node.y = 120 + depth * 270;
+            colX += 400;
           } else {
             const startX = colX;
             kids.forEach((k) => placeV(k, depth + 1));
-            const endX = colX - 380;
+            const endX = colX - 400;
             node.x = Math.round((startX + endX) / 2);
-            node.y = 120 + depth * 260;
+            node.y = 120 + depth * 270;
           }
         }
         placeV(root, 0);
@@ -2733,7 +3333,7 @@
         root.y = 390;
         visited.add(root.id);
         const others = currentMap.nodes.filter((n) => n.id !== root.id);
-        const radius = 450;
+        const radius = 470;
         others.forEach((n, i) => {
           const angle = (2 * Math.PI * i) / Math.max(1, others.length);
           n.x = Math.round(root.x + radius * Math.cos(angle));
@@ -2763,8 +3363,8 @@
       currentMap.nodes.forEach((n) => {
         minX = Math.min(minX, n.x);
         minY = Math.min(minY, n.y);
-        maxX = Math.max(maxX, n.x + 350);
-        maxY = Math.max(maxY, n.y + 230);
+        maxX = Math.max(maxX, n.x + (n.width || 350));
+        maxY = Math.max(maxY, n.y + (n.height || 240));
       });
       const pad = 70;
       const bw = Math.max(360, maxX - minX + pad * 2);
@@ -2777,7 +3377,7 @@
     }
 
     /* =========================================================================
-       6. BLOCK EDITOR, READER & FILE ATTACHMENTS
+       7. BLOCK EDITOR, READER & BINARY PDF ATTACHMENT HANDLERS
        ========================================================================= */
     function openBlockEditor(nodeId) {
       const node = currentMap.nodes.find((n) => n.id === nodeId);
@@ -2801,7 +3401,7 @@
         btn.type = "button";
         btn.className = "btn";
         btn.style.background = colorHex[c];
-        btn.style.width = "32px";
+        btn.style.width = "30px";
         btn.style.padding = "0";
         btn.style.outline = node.color === c ? "2.5px solid #0f172a" : "none";
         btn.onclick = () => {
@@ -2813,6 +3413,15 @@
 
       renderEditorAttachments(node);
       openModal("modal-editor");
+    }
+
+    function applyEditorSizePreset(w, h) {
+      const node = currentMap.nodes.find((n) => n.id === editingNodeId);
+      if (!node) return;
+      node.width = w;
+      node.height = h;
+      node.collapsed = false;
+      showToast(`Block size set to ${w}px${h ? ` × ${h}px` : ""}`);
     }
 
     function renderEditorAttachments(node) {
@@ -2852,7 +3461,7 @@
       const pdfList = getNodePdfAttachments(node);
       if (pdfList.length > 0) {
         const activePdf = pdfList[node.pdfState?.activeIdx || 0] || pdfList[0];
-        const viewer = buildInCardPdfViewer(node, activePdf.att, activePdf.idx);
+        const viewer = buildInCardPdfViewer(node, activePdf.att, activePdf.idx, true);
         viewer.style.margin = "14px 0 0 0";
         body.appendChild(viewer);
       }
@@ -2889,6 +3498,7 @@
       if (!node) return;
       pushHistory();
       node.attachments = node.attachments || [];
+      const accountKey = getCurrentAccountKey();
 
       for (const file of fileList) {
         const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
@@ -2897,20 +3507,42 @@
         if (isText) {
           const txt = await file.text();
           node.content += `\n\n---\n### ${file.name}\n${txt}`;
+        } else if (isPdf) {
+          const pdfId = `pdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+          const arrayBuffer = await file.arrayBuffer();
+
+          // Tier 1: Store binary PDF in local IndexedDB `pdfs` store
+          await putPdfBinaryInDB(pdfId, arrayBuffer, file.name, accountKey);
+
+          node.attachments.push({
+            pdfId,
+            name: file.name,
+            type: "application/pdf"
+          });
+          const pdfCount = getNodePdfAttachments(node).length;
+          node.pdfState = {
+            activeIdx: pdfCount - 1,
+            page: 1,
+            zoom: 1.0,
+            filter: "normal",
+            searchQuery: "",
+            pinMode: false
+          };
+          node.collapsed = false;
+          if (!node.width || node.width < 480) node.width = 500;
+          if (!node.height || node.height < 520) node.height = 560;
+
+          // Tier 2: Upload binary `pdf-<pdfId>.pdf` to Google Drive if signed in
+          if (getActiveAccount()) {
+            uploadPdfBinaryToDrive(pdfId, arrayBuffer, file.name);
+          }
         } else {
           const dataUrl = await readFileAsDataURL(file);
-          const blobId = `blob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
           node.attachments.push({
-            blobId,
             name: file.name,
-            type: isPdf ? "application/pdf" : file.type || "application/octet-stream",
+            type: file.type || "application/octet-stream",
             dataUrl
           });
-          if (isPdf) {
-            const pdfCount = getNodePdfAttachments(node).length;
-            node.pdfState = { activeIdx: pdfCount - 1, page: 1, scale: 1.0, searchQuery: "" };
-            node.collapsed = false;
-          }
         }
       }
 
@@ -2947,7 +3579,7 @@
     }
 
     /* =========================================================================
-       7. VAULT MODAL & TWO-WAY CLOUD PULL / CREATE / DELETE (PER ACCOUNT)
+       8. VAULT MODAL & TWO-TIER CLOUD SYNC (MAPS + BINARY PDFS PER ACCOUNT)
        ========================================================================= */
     async function openVaultModal() {
       renderVaultList();
@@ -2975,7 +3607,6 @@
       const statusEl = document.getElementById("vault-cloud-status");
       const titleEl = document.getElementById("vault-modal-title");
       const acc = getActiveAccount();
-      const ns = getCurrentAccountKey();
 
       if (titleEl) {
         titleEl.textContent = acc ? `📁 Vault (${acc.email})` : "📁 Local Vault";
@@ -3034,10 +3665,13 @@
             color: "blue",
             x: 100,
             y: 220,
+            width: 340,
+            height: null,
             collapsed: false,
-            content: "Central thesis or research question. Use **+ Child** to branch concepts.",
+            content: "Central thesis or research question. Use **+ Child** to branch concepts or **📄** to attach a PDF.",
             attachments: [],
-            pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+            pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+            annotations: []
           }
         ],
         edges: []
@@ -3082,7 +3716,7 @@
         row.onclick = () => {
           selectNode(node.id);
           closeModal("modal-outliner");
-          cam.x = window.innerWidth / 2 - (node.x + 165) * cam.scale;
+          cam.x = window.innerWidth / 2 - (node.x + (node.width || 340) / 2) * cam.scale;
           cam.y = window.innerHeight / 2 - (node.y + 80) * cam.scale;
           applyCamera();
         };
@@ -3100,7 +3734,7 @@
     }
 
     /* =========================================================================
-       8. PER-ACCOUNT GOOGLE DRIVE VAULT SYNC (STRICT NAMESPACE ISOLATION)
+       9. GOOGLE DRIVE SYNC ENGINE (PER-ACCOUNT VAULT + BINARY PDF UPLOAD/PULL)
        ========================================================================= */
     function getActiveAccount() {
       return driveAccounts.find((a) => a.email === activeDriveEmail) || null;
@@ -3259,8 +3893,7 @@
             localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
             localStorage.setItem("rectmap_active_drive_email", email);
 
-            // Switch immediately to this email's isolated namespace before syncing
-            await switchActiveNamespace(email);
+            await switchActiveNamespace(`acct_${email}`);
             renderDriveAccounts();
             updateDriveStatusUI("connected", `Connected to isolated vault for <strong>${escapeHtml(email)}</strong>...`);
             await fullVaultSyncWithDrive(true);
@@ -3317,7 +3950,7 @@
     async function listDriveVaultFiles(token, folderId) {
       const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
       const res = await fetch(
-        `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=200&fields=files(id,name,modifiedTime)`,
+        `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=300&fields=files(id,name,modifiedTime)`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       if (res.status === 401) throw new Error("TOKEN_EXPIRED");
@@ -3356,8 +3989,80 @@
       return await upRes.json();
     }
 
+    // Tier-2 Binary PDF Upload to Google Drive (`pdf-<pdfId>.pdf`)
+    async function uploadPdfBinaryToDrive(pdfId, arrayBuffer, originalName) {
+      const acc = getActiveAccount();
+      if (!acc || Date.now() > acc.expiresAt - 60000) return;
+
+      try {
+        const folderId = await ensureDriveFolder(acc);
+        const filesList = await listDriveVaultFiles(acc.accessToken, folderId);
+        const drivePdfName = `${pdfId}.pdf`;
+        const existing = filesList.find((f) => f.name === drivePdfName);
+
+        const metadata = existing
+          ? { name: drivePdfName, description: originalName, mimeType: "application/pdf" }
+          : { name: drivePdfName, description: originalName, parents: [folderId], mimeType: "application/pdf" };
+
+        const form = new FormData();
+        form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+        form.append("file", new Blob([arrayBuffer], { type: "application/pdf" }));
+
+        const url = existing
+          ? `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart`
+          : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+
+        const res = await fetch(url, {
+          method: existing ? "PATCH" : "POST",
+          headers: { Authorization: `Bearer ${acc.accessToken}` },
+          body: form
+        });
+
+        if (res.ok) {
+          showToast(`Uploaded binary PDF to Drive (${originalName})`);
+        }
+      } catch (e) {
+        console.warn("Binary PDF Drive upload warning:", e);
+      }
+    }
+
+    // Tier-2 Binary PDF On-Demand Fetch from Google Drive
+    async function fetchPdfBinaryFromDrive(pdfId, fileName, showFeedback = false) {
+      const acc = getActiveAccount();
+      const accountKey = getCurrentAccountKey();
+      const lockKey = `${accountKey}::${pdfId}`;
+      if (!acc || pdfFetchingSet.has(lockKey)) return null;
+
+      pdfFetchingSet.add(lockKey);
+      if (showFeedback) showToast(`Fetching ${fileName} from Google Drive...`);
+
+      try {
+        const folderId = await ensureDriveFolder(acc);
+        const filesList = await listDriveVaultFiles(acc.accessToken, folderId);
+        const driveFile = filesList.find((f) => f.name === `${pdfId}.pdf`);
+        if (!driveFile) {
+          if (showFeedback) showToast("PDF binary not found in Drive yet.");
+          return null;
+        }
+
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${driveFile.id}?alt=media`, {
+          headers: { Authorization: `Bearer ${acc.accessToken}` }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const arrayBuffer = await res.arrayBuffer();
+        await putPdfBinaryInDB(pdfId, arrayBuffer, fileName, accountKey);
+        if (showFeedback) showToast(`Cached ${fileName} locally`);
+        return arrayBuffer;
+      } catch (err) {
+        if (showFeedback) showToast("Fetch failed: " + err.message);
+        return null;
+      } finally {
+        pdfFetchingSet.delete(lockKey);
+      }
+    }
+
     async function writeVaultIndexManifest(acc, folderId, existingFilesList = null) {
-      const accountKey = acc.email.toLowerCase();
+      const accountKey = `acct_${acc.email.toLowerCase()}`;
       const filesList = existingFilesList || (await listDriveVaultFiles(acc.accessToken, folderId));
       const indexFile = filesList.find((f) => f.name === VAULT_INDEX_FILE);
       const delSet = getDeletedIdsSet(accountKey);
@@ -3365,7 +4070,7 @@
 
       const manifest = {
         version: "2.0.3",
-        accountEmail: accountKey,
+        accountEmail: acc.email.toLowerCase(),
         updatedAt: Date.now(),
         deletedIds: [...delSet],
         maps: accountMaps.map((m) => ({
@@ -3381,7 +4086,8 @@
     async function uploadSingleMapAndManifest(mapObj) {
       const acc = getActiveAccount();
       if (!acc || !mapObj) return;
-      if ((mapObj.accountKey || "local") !== acc.email.toLowerCase()) return;
+      const expectedKey = `acct_${acc.email.toLowerCase()}`;
+      if ((mapObj.accountKey || "local") !== expectedKey) return;
 
       if (Date.now() > acc.expiresAt - 60000) {
         updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh.");
@@ -3433,7 +4139,7 @@
     async function fullVaultSyncWithDrive(showFeedbackToast = false) {
       const acc = getActiveAccount();
       if (!acc || isSyncingNow) return;
-      const accountKey = acc.email.toLowerCase();
+      const accountKey = `acct_${acc.email.toLowerCase()}`;
 
       if (Date.now() > acc.expiresAt - 60000) {
         updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh.");
@@ -3441,7 +4147,7 @@
       }
 
       isSyncingNow = true;
-      updateDriveStatusUI("syncing", `Syncing isolated vault for <strong>${escapeHtml(accountKey)}</strong>...`);
+      updateDriveStatusUI("syncing", `Syncing isolated vault for <strong>${escapeHtml(acc.email)}</strong>...`);
 
       try {
         const folderId = await ensureDriveFolder(acc);
@@ -3490,7 +4196,6 @@
           }
         }
 
-        // Remove starter placeholder map if real cloud maps were pulled and starter was untouched
         if (pulledCount > 0 && maps.length > 1) {
           const welcomeIdx = maps.findIndex((m) => m.id.startsWith("map-welcome-"));
           if (welcomeIdx >= 0 && maps[welcomeIdx].nodes.length === 1) {
@@ -3520,12 +4225,27 @@
           }
         }
 
+        // Ensure any locally cached PDFs in active maps are also backed up as binary in Drive
+        const driveFileNames = new Set(filesList.map((f) => f.name));
+        for (const m of maps) {
+          for (const n of m.nodes || []) {
+            for (const att of n.attachments || []) {
+              if (att.pdfId && !driveFileNames.has(`${att.pdfId}.pdf`)) {
+                const rec = await getPdfBinaryFromDB(att.pdfId, accountKey);
+                if (rec?.buffer) {
+                  await uploadPdfBinaryToDrive(att.pdfId, rec.buffer, att.name);
+                }
+              }
+            }
+          }
+        }
+
         if (pulledCount > 0 || pushedCount > 0 || !indexFile) {
           await writeVaultIndexManifest(acc, folderId, filesList);
         }
 
         renderAll();
-        const summary = `Synced ${maps.length} maps for <strong>${escapeHtml(accountKey)}</strong> (${pulledCount} pulled, ${pushedCount} uploaded) at ${new Date().toLocaleTimeString()}`;
+        const summary = `Synced ${maps.length} maps for <strong>${escapeHtml(acc.email)}</strong> (${pulledCount} pulled, ${pushedCount} uploaded) at ${new Date().toLocaleTimeString()}`;
         updateDriveStatusUI("connected", summary);
         if (showFeedbackToast) {
           showToast(pulledCount > 0 ? `Pulled ${pulledCount} map(s) from Drive` : `Vault up to date (${maps.length} maps)`);
@@ -3542,7 +4262,7 @@
     }
 
     /* =========================================================================
-       9. UNIVERSAL ROUND-TRIP IMPORT ENGINE (.json, .md, .txt, .opml, .mm, .html, .pdf, images)
+       10. UNIVERSAL ROUND-TRIP IMPORT ENGINE
        ========================================================================= */
     function openImportModal() {
       setImportMode(importMode);
@@ -3581,7 +4301,7 @@
         if (lower.endsWith(".json") || file.type === "application/json") {
           const text = await file.text();
           const parsed = JSON.parse(text);
-          const importedMap = normalizeImportedJsonMap(parsed, name.replace(/\.json$/i, ""));
+          const importedMap = await normalizeImportedJsonMap(parsed, name.replace(/\.json$/i, ""));
           await applyImportedMapStructure(importedMap, mode);
           return;
         }
@@ -3593,11 +4313,10 @@
           const stateScript = doc.getElementById("rectmap-state");
           if (stateScript && stateScript.textContent) {
             const parsed = JSON.parse(stateScript.textContent);
-            const importedMap = normalizeImportedJsonMap(parsed, name.replace(/\.html?$/i, ""));
+            const importedMap = await normalizeImportedJsonMap(parsed, name.replace(/\.html?$/i, ""));
             await applyImportedMapStructure(importedMap, mode);
             return;
           }
-          // Fallback: parse HTML headings into blocks
           const bodyText = doc.body ? doc.body.innerText : text;
           const mdMap = parseMarkdownOrTextToMap(bodyText, name.replace(/\.html?$/i, ""));
           await applyImportedMapStructure(mdMap, mode);
@@ -3626,11 +4345,44 @@
         if (isPdf || isImg) {
           if (mode === "attach" && selectedNodeId) {
             await attachFilesToNode(selectedNodeId, [file]);
+          } else if (isPdf) {
+            const accountKey = getCurrentAccountKey();
+            const pdfId = `pdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+            const arrayBuffer = await file.arrayBuffer();
+            await putPdfBinaryInDB(pdfId, arrayBuffer, name, accountKey);
+            if (getActiveAccount()) {
+              uploadPdfBinaryToDrive(pdfId, arrayBuffer, name);
+            }
+
+            const rootId = "n-root-" + Date.now().toString(36);
+            const pdfMap = {
+              id: "map-" + Date.now().toString(36),
+              accountKey,
+              title: name.replace(/\.pdf$/i, ""),
+              updatedAt: Date.now(),
+              nodes: [
+                {
+                  id: rootId,
+                  title: name,
+                  color: "blue",
+                  x: 100,
+                  y: 160,
+                  width: 540,
+                  height: 600,
+                  collapsed: false,
+                  content: `Interactive PDF workspace for **${name}**. Drag the bottom-right corner (\`⌟\`) to resize, select text to highlight or extract child blocks, or tap **📌 Pin** to place page notes.`,
+                  attachments: [{ pdfId, name, type: "application/pdf" }],
+                  pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+                  annotations: []
+                }
+              ],
+              edges: []
+            };
+            await applyImportedMapStructure(pdfMap, "new");
           } else {
             const dataUrl = await readFileAsDataURL(file);
-            const blobId = `blob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
             const rootId = "n-root-" + Date.now().toString(36);
-            const mediaMap = {
+            const imgMap = {
               id: "map-" + Date.now().toString(36),
               accountKey: getCurrentAccountKey(),
               title: name.replace(/\.[^.]+$/, ""),
@@ -3639,27 +4391,21 @@
                 {
                   id: rootId,
                   title: name,
-                  color: isPdf ? "blue" : "purple",
+                  color: "purple",
                   x: 100,
                   y: 160,
+                  width: 400,
+                  height: null,
                   collapsed: false,
-                  content: isPdf
-                    ? `Interactive PDF workspace for **${name}**. Use page controls, zoom, and search directly inside this block.`
-                    : `![${name}](${dataUrl})`,
-                  attachments: [
-                    {
-                      blobId,
-                      name,
-                      type: isPdf ? "application/pdf" : file.type || "image/png",
-                      dataUrl
-                    }
-                  ],
-                  pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+                  content: `![${name}](${dataUrl})`,
+                  attachments: [{ name, type: file.type || "image/png", dataUrl }],
+                  pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+                  annotations: []
                 }
               ],
               edges: []
             };
-            await applyImportedMapStructure(mediaMap, mode);
+            await applyImportedMapStructure(imgMap, "new");
           }
           return;
         }
@@ -3671,30 +4417,55 @@
       }
     }
 
-    function normalizeImportedJsonMap(raw, fallbackTitle) {
-      // Support either a single map object or an array of maps
+    async function normalizeImportedJsonMap(raw, fallbackTitle) {
       const source = Array.isArray(raw) ? raw[0] : raw.map ? raw.map : raw;
       if (!source || !Array.isArray(source.nodes) || source.nodes.length === 0) {
         throw new Error("JSON file does not contain valid RectMap nodes");
       }
 
+      const accountKey = getCurrentAccountKey();
       const idMap = new Map();
-      const newNodes = source.nodes.map((n, idx) => {
+      const newNodes = [];
+
+      for (let idx = 0; idx < source.nodes.length; idx++) {
+        const n = source.nodes[idx];
         const oldId = n.id || `old-${idx}`;
         const freshId = "n-" + Date.now().toString(36) + "-" + idx;
         idMap.set(oldId, freshId);
-        return {
+
+        const cleanAtts = [];
+        for (const att of Array.isArray(n.attachments) ? n.attachments : []) {
+          if ((att.type === "application/pdf" || att.name?.toLowerCase().endsWith(".pdf")) && att.dataUrl) {
+            const pdfId = att.pdfId || `pdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+            const base64 = att.dataUrl.split(",")[1];
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            await putPdfBinaryInDB(pdfId, bytes.buffer, att.name, accountKey);
+            if (getActiveAccount()) {
+              uploadPdfBinaryToDrive(pdfId, bytes.buffer, att.name);
+            }
+            cleanAtts.push({ pdfId, name: att.name, type: "application/pdf" });
+          } else {
+            cleanAtts.push(att);
+          }
+        }
+
+        newNodes.push({
           id: freshId,
           title: n.title || `Block ${idx + 1}`,
           color: COLORS.includes(n.color) ? n.color : "blue",
-          x: typeof n.x === "number" ? n.x : 100 + (idx % 3) * 380,
-          y: typeof n.y === "number" ? n.y : 140 + Math.floor(idx / 3) * 210,
+          x: typeof n.x === "number" ? n.x : 100 + (idx % 3) * 390,
+          y: typeof n.y === "number" ? n.y : 140 + Math.floor(idx / 3) * 220,
+          width: typeof n.width === "number" ? n.width : 340,
+          height: typeof n.height === "number" ? n.height : null,
           collapsed: Boolean(n.collapsed),
           content: n.content || "",
-          attachments: Array.isArray(n.attachments) ? n.attachments : [],
-          pdfState: n.pdfState || { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
-        };
-      });
+          attachments: cleanAtts,
+          pdfState: n.pdfState || { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+          annotations: Array.isArray(n.annotations) ? n.annotations : []
+        });
+      }
 
       const newEdges = (Array.isArray(source.edges) ? source.edges : [])
         .map((e, idx) => {
@@ -3713,7 +4484,7 @@
 
       return {
         id: "map-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5),
-        accountKey: getCurrentAccountKey(),
+        accountKey,
         title: source.title || fallbackTitle || "Imported Map",
         updatedAt: Date.now(),
         nodes: newNodes,
@@ -3725,7 +4496,7 @@
       const lines = text.replace(/\r\n/g, "\n").split("\n");
       const nodes = [];
       const edges = [];
-      const stack = []; // { level, nodeId }
+      const stack = [];
 
       let currentNode = null;
       let buffer = [];
@@ -3750,18 +4521,19 @@
             id,
             title,
             color: COLORS[(level - 1) % COLORS.length],
-            x: 80 + (level - 1) * 390,
-            y: 120 + nodes.length * 165,
+            x: 80 + (level - 1) * 410,
+            y: 120 + nodes.length * 170,
+            width: 340,
+            height: null,
             collapsed: nodes.length > 0,
             content: "",
             attachments: [],
-            pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+            pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+            annotations: []
           };
           nodes.push(node);
 
-          while (stack.length > 0 && stack[stack.length - 1].level >= level) {
-            stack.pop();
-          }
+          while (stack.length > 0 && stack[stack.length - 1].level >= level) stack.pop();
           if (stack.length > 0) {
             edges.push({
               id: "e-" + Date.now().toString(36) + "-" + edges.length,
@@ -3774,7 +4546,6 @@
           stack.push({ level, nodeId: id });
           currentNode = node;
         } else if (bulletMatch && nodes.length === 0) {
-          // Indented plain text / bullet outline when no # headings exist
           flushBuffer();
           const indentLevel = Math.floor(bulletMatch[1].length / 2) + 1;
           const title = bulletMatch[2].trim();
@@ -3783,17 +4554,18 @@
             id,
             title,
             color: COLORS[(indentLevel - 1) % COLORS.length],
-            x: 80 + (indentLevel - 1) * 390,
-            y: 120 + nodes.length * 165,
+            x: 80 + (indentLevel - 1) * 410,
+            y: 120 + nodes.length * 170,
+            width: 340,
+            height: null,
             collapsed: nodes.length > 0,
             content: bulletMatch[3] || "",
             attachments: [],
-            pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+            pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+            annotations: []
           };
           nodes.push(node);
-          while (stack.length > 0 && stack[stack.length - 1].level >= indentLevel) {
-            stack.pop();
-          }
+          while (stack.length > 0 && stack[stack.length - 1].level >= indentLevel) stack.pop();
           if (stack.length > 0) {
             edges.push({
               id: "e-" + Date.now().toString(36) + "-" + edges.length,
@@ -3813,10 +4585,13 @@
               color: "blue",
               x: 100,
               y: 200,
+              width: 340,
+              height: null,
               collapsed: false,
               content: "",
               attachments: [],
-              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+              annotations: []
             };
             nodes.push(currentNode);
             stack.push({ level: 1, nodeId: currentNode.id });
@@ -3842,7 +4617,6 @@
       const nodes = [];
       const edges = [];
 
-      // Support OPML (<outline text="...">) and FreeMind/XMind (<node TEXT="...">)
       const opmlRoot = doc.querySelector("opml > body");
       const mmRoot = doc.querySelector("map > node");
 
@@ -3855,12 +4629,15 @@
           id,
           title,
           color: COLORS[depth % COLORS.length],
-          x: 80 + depth * 390,
-          y: 120 + nodes.length * 165,
+          x: 80 + depth * 410,
+          y: 120 + nodes.length * 170,
+          width: 340,
+          height: null,
           collapsed: nodes.length > 0,
           content: note || `Imported outline node: **${title}**`,
           attachments: [],
-          pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+          pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+          annotations: []
         });
         if (parentId) {
           edges.push({
@@ -3882,12 +4659,15 @@
           id,
           title,
           color: COLORS[depth % COLORS.length],
-          x: 80 + depth * 390,
-          y: 120 + nodes.length * 165,
+          x: 80 + depth * 410,
+          y: 120 + nodes.length * 170,
+          width: 340,
+          height: null,
           collapsed: nodes.length > 0,
           content: `Imported mind-map node: **${title}**`,
           attachments: [],
-          pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+          pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+          annotations: []
         });
         if (parentId) {
           edges.push({
@@ -3901,15 +4681,10 @@
         Array.from(el.children).forEach((child) => walkMm(child, depth + 1, id));
       }
 
-      if (opmlRoot) {
-        Array.from(opmlRoot.children).forEach((c) => walkOpml(c, 0, null));
-      } else if (mmRoot) {
-        walkMm(mmRoot, 0, null);
-      }
+      if (opmlRoot) Array.from(opmlRoot.children).forEach((c) => walkOpml(c, 0, null));
+      else if (mmRoot) walkMm(mmRoot, 0, null);
 
-      if (nodes.length === 0) {
-        throw new Error("Could not find OPML or FreeMind nodes in XML");
-      }
+      if (nodes.length === 0) throw new Error("Could not find OPML or FreeMind nodes in XML");
 
       return {
         id: "map-" + Date.now().toString(36),
@@ -3925,7 +4700,7 @@
       if (mode === "attach" && currentMap) {
         pushHistory();
         const anchor = currentMap.nodes.find((n) => n.id === selectedNodeId) || currentMap.nodes[0];
-        const offsetX = anchor ? anchor.x + 410 : 120;
+        const offsetX = anchor ? anchor.x + (anchor.width || 340) + 80 : 120;
         const offsetY = anchor ? anchor.y + 180 : 160;
         const minX = Math.min(...importedMap.nodes.map((n) => n.x));
         const minY = Math.min(...importedMap.nodes.map((n) => n.y));
@@ -3954,7 +4729,9 @@
       } else {
         await saveMapToDB(importedMap, false);
         await switchMap(importedMap.id);
-        await applyAutoLayout("horizontal");
+        if (importedMap.nodes.length > 1) {
+          await applyAutoLayout("horizontal");
+        }
         showToast(`Opened "${importedMap.title}" in Vault`);
         if (getActiveAccount()) {
           await uploadSingleMapAndManifest(importedMap);
@@ -3963,7 +4740,7 @@
     }
 
     /* =========================================================================
-       10. ROUND-TRIP EXPORT ENGINE (.json, .md, .opml, .txt, .html, .svg, PDF)
+       11. ROUND-TRIP EXPORT ENGINE
        ========================================================================= */
     function triggerDownload(filename, content, mime) {
       const blob = new Blob([content], { type: mime });
@@ -3977,11 +4754,31 @@
       URL.revokeObjectURL(url);
     }
 
-    function exportJSON() {
+    async function buildPortableMapCopyWithPdfs() {
+      const accountKey = getCurrentAccountKey();
+      const copy = JSON.parse(JSON.stringify(currentMap));
+      for (const node of copy.nodes || []) {
+        for (const att of node.attachments || []) {
+          if (att.pdfId) {
+            const rec = await getPdfBinaryFromDB(att.pdfId, accountKey);
+            if (rec?.buffer) {
+              const bytes = new Uint8Array(rec.buffer);
+              let binary = "";
+              for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+              att.dataUrl = "data:application/pdf;base64," + btoa(binary);
+            }
+          }
+        }
+      }
+      return copy;
+    }
+
+    async function exportJSON() {
       closeModal("modal-export");
+      const portable = await buildPortableMapCopyWithPdfs();
       triggerDownload(
         `${currentMap.title.replace(/\s+/g, "_")}.json`,
-        JSON.stringify(currentMap, null, 2),
+        JSON.stringify(portable, null, 2),
         "application/json"
       );
       showToast("Exported Round-Trip JSON Backup");
@@ -4055,8 +4852,9 @@
       showToast("Exported Indented Text Outline (.txt)");
     }
 
-    function exportStandaloneHTML() {
+    async function exportStandaloneHTML() {
       closeModal("modal-export");
+      const portable = await buildPortableMapCopyWithPdfs();
       const sections = currentMap.nodes
         .map(
           (n) => `
@@ -4067,8 +4865,7 @@
         )
         .join("\n");
 
-      // Embed full JSON state so re-importing this HTML into RectMap restores the exact map!
-      const embeddedState = JSON.stringify(currentMap).replace(/<\/script>/gi, "<\\/script>");
+      const embeddedState = JSON.stringify(portable).replace(/<\/script>/gi, "<\\/script>");
       const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(currentMap.title)}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"></head><body style="font-family:system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 16px;background:#f8fafc;"><h1>${escapeHtml(currentMap.title)}</h1>${sections}<script type="application/json" id="rectmap-state">${embeddedState}<\/script></body></html>`;
       triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.html`, doc, "text/html");
       showToast("Exported Round-Trip HTML Snapshot");
@@ -4080,8 +4877,8 @@
       currentMap.nodes.forEach((n) => {
         minX = Math.min(minX, n.x - 30);
         minY = Math.min(minY, n.y - 30);
-        maxX = Math.max(maxX, n.x + 370);
-        maxY = Math.max(maxY, n.y + 220);
+        maxX = Math.max(maxX, n.x + (n.width || 340) + 40);
+        maxY = Math.max(maxY, n.y + (n.height || 220));
       });
       const w = Math.max(600, maxX - minX);
       const h = Math.max(400, maxY - minY);
@@ -4094,14 +4891,16 @@
         const s = currentMap.nodes.find((n) => n.id === edge.source);
         const t = currentMap.nodes.find((n) => n.id === edge.target);
         if (!s || !t) return;
-        const sx = s.x + 330, sy = s.y + 70, tx = t.x, ty = t.y + 70;
+        const sx = s.x + (s.width || 340), sy = s.y + 70, tx = t.x, ty = t.y + 70;
         svgParts.push(`<path d="M ${sx} ${sy} C ${sx + 70} ${sy}, ${tx - 70} ${ty}, ${tx} ${ty}" fill="none" stroke="${edge.color || "#64748b"}" stroke-width="2" ${edge.type === "cross" ? 'stroke-dasharray="6 5"' : ""}/>`);
       });
 
       currentMap.nodes.forEach((n) => {
+        const nw = n.width || 340;
+        const nh = n.height || 150;
         svgParts.push(`
           <g transform="translate(${n.x},${n.y})">
-            <rect width="330" height="140" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+            <rect width="${nw}" height="${nh}" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
             <text x="16" y="28" font-weight="bold" font-size="14" fill="#0f172a">${escapeHtml(n.title)}</text>
             <text x="16" y="54" font-size="12" fill="#475569">${escapeHtml(n.content.slice(0, 75))}...</text>
           </g>
@@ -4119,7 +4918,7 @@
     }
 
     /* =========================================================================
-       11. MODAL HELPERS, GESTURES & KEYBOARD SHORTCUTS
+       12. MODAL HELPERS, GESTURES & KEYBOARD SHORTCUTS
        ========================================================================= */
     function openModal(id) {
       if (id === "modal-vault") renderVaultList();
@@ -4192,14 +4991,12 @@
         { passive: false }
       );
 
-      // Drag & Drop files onto canvas background to import
+      // Drag & Drop files onto canvas background to attach/import
       vp.addEventListener("dragover", (e) => {
         e.preventDefault();
         vp.classList.add("canvas-drag-over");
       });
-      vp.addEventListener("dragleave", () => {
-        vp.classList.remove("canvas-drag-over");
-      });
+      vp.addEventListener("dragleave", () => vp.classList.remove("canvas-drag-over"));
       vp.addEventListener("drop", async (e) => {
         e.preventDefault();
         vp.classList.remove("canvas-drag-over");
@@ -4210,7 +5007,7 @@
         }
       });
 
-      // Two-finger touch pinch zoom on mobile
+      // Two-finger pinch zoom on mobile
       vp.addEventListener(
         "touchstart",
         (e) => {
@@ -4267,13 +5064,11 @@
     });
 
     /* =========================================================================
-       12. INITIALIZE APPLICATION ON WINDOW LOAD
+       13. INITIALIZE APPLICATION ON WINDOW LOAD
        ========================================================================= */
     window.onload = async function () {
       try {
         db = await openVaultDB();
-        await migrateLegacyV2IfNeeded();
-
         const accountKey = getCurrentAccountKey();
         await switchActiveNamespace(accountKey);
         setupViewportGestures();

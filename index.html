@@ -1344,62 +1344,22 @@
     </div>
   </div>
 
-  <!-- 3. Universal Import Modal -->
-  <div class="modal-backdrop" id="modal-import" onclick="closeModalOnBackdrop(event, 'modal-import')">
+  <!-- 2b. Rename Mind Map Modal (Custom UI — No browser prompt()) -->
+  <div class="modal-backdrop" id="modal-rename-map" onclick="closeModalOnBackdrop(event, 'modal-rename-map')">
     <div class="modal-card">
       <div class="modal-header">
-        <div class="modal-title">⬆ Import &amp; Round-Trip Open</div>
-        <button class="modal-close" onclick="closeModal('modal-import')">✕</button>
+        <div class="modal-title">✏️ Rename Mind Map</div>
+        <button class="modal-close" onclick="closeModal('modal-rename-map')">✕</button>
       </div>
       <div class="modal-body">
-        <label class="form-label">1. Choose Import Destination Mode</label>
-        <div class="mode-toggle-group">
-          <div class="mode-pill active" id="import-mode-new" onclick="setImportMode('new')">
-            🗂️ Open as New Map in Vault
-          </div>
-          <div class="mode-pill" id="import-mode-attach" onclick="setImportMode('attach')">
-            🔗 Attach / Merge into Current Map
-          </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label">New Mind Map Title</label>
+          <input type="text" class="form-input" id="rename-map-input" placeholder="Enter mind map title..." onkeydown="if(event.key==='Enter') confirmRenameMap()" />
         </div>
-
-        <label class="form-label">2. Select File(s) to Import</label>
-        <div class="menu-list">
-          <button class="menu-item" onclick="triggerUniversalImport('.json,.html,.htm,application/json,text/html')">
-            <div>
-              <div class="menu-item-title">RectMap Backup (.json) or Snapshot (.html)</div>
-              <div class="menu-item-sub">Full round-trip restore of blocks, links, LaTeX, PDFs &amp; annotations</div>
-            </div>
-            <span>📦</span>
-          </button>
-          <button class="menu-item" onclick="triggerUniversalImport('.md,.markdown,.txt,text/markdown,text/plain')">
-            <div>
-              <div class="menu-item-title">Markdown (.md) or Plain Text Outline (.txt)</div>
-              <div class="menu-item-sub">Builds hierarchical cards from # headings or indented bullets</div>
-            </div>
-            <span>📝</span>
-          </button>
-          <button class="menu-item" onclick="triggerUniversalImport('.opml,.mm,.xml,text/xml,application/xml')">
-            <div>
-              <div class="menu-item-title">Mind Map / Outline XML (.opml / .mm)</div>
-              <div class="menu-item-sub">Imports FreeMind, XMind, or OPML mind-map trees</div>
-            </div>
-            <span>🗺️</span>
-          </button>
-          <button class="menu-item" onclick="triggerUniversalImport('.pdf,image/*,application/pdf')">
-            <div>
-              <div class="menu-item-title">Interactive PDF (.pdf) or Image (.png / .jpg / .svg)</div>
-              <div class="menu-item-sub">Opens inside a resizable card with binary Drive sync &amp; annotations</div>
-            </div>
-            <span>📄</span>
-          </button>
-          <button class="menu-item" onclick="triggerUniversalImport('')">
-            <div>
-              <div class="menu-item-title">Browse Any Supported File...</div>
-              <div class="menu-item-sub">.json, .md, .txt, .opml, .mm, .html, .pdf, images</div>
-            </div>
-            <span>📂</span>
-          </button>
-        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('modal-rename-map')">Cancel</button>
+        <button class="btn btn-blue" onclick="confirmRenameMap()">Save Name</button>
       </div>
     </div>
   </div>
@@ -1823,6 +1783,7 @@
     let currentMap = null;
     let selectedNodeId = null;
     let editingNodeId = null;
+    let renamingMapId = null;
     let quickPdfTargetNodeId = null;
     let linkMode = false;
     let linkSourceId = null;
@@ -3968,10 +3929,52 @@
             <div class="menu-item-title">${escapeHtml(m.title)} ${currentMap && m.id === currentMap.id ? "• Active" : ""}</div>
             <div class="menu-item-sub">${m.nodes.length} blocks${pdfCount ? ` • ${pdfCount} PDF` : ""} • Updated ${dStr}</div>
           </div>
-          ${sortedMaps.length > 1 ? `<button class="btn" onclick="event.stopPropagation(); removeMap('${m.id}')">🗑️</button>` : ""}
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button class="btn" title="Rename Mind Map" onclick="event.stopPropagation(); openRenameMapModal('${m.id}')">✏️</button>
+            ${sortedMaps.length > 1 ? `<button class="btn" title="Delete Mind Map" onclick="event.stopPropagation(); removeMap('${m.id}')">🗑️</button>` : ""}
+          </div>
         `;
         list.appendChild(row);
       });
+    }
+
+    function openRenameMapModal(mapId) {
+      const target = maps.find((m) => m.id === mapId);
+      if (!target) return;
+      renamingMapId = mapId;
+      const inp = document.getElementById("rename-map-input");
+      inp.value = target.title || "";
+      openModal("modal-rename-map");
+      setTimeout(() => {
+        inp.focus();
+        inp.select();
+      }, 40);
+    }
+
+    async function confirmRenameMap() {
+      const target = maps.find((m) => m.id === renamingMapId);
+      if (!target) {
+        closeModal("modal-rename-map");
+        return;
+      }
+      const nextTitle = document.getElementById("rename-map-input").value.trim();
+      if (!nextTitle) {
+        showToast("Please enter a valid title");
+        return;
+      }
+      target.title = nextTitle;
+      await saveMapToDB(target, false);
+      if (currentMap && currentMap.id === target.id) {
+        currentMap.title = nextTitle;
+        document.getElementById("btn-current-map").textContent = nextTitle;
+      }
+      closeModal("modal-rename-map");
+      renderVaultList();
+      showToast(`Renamed to "${nextTitle}"`);
+
+      if (getActiveAccount()) {
+        await uploadSingleMapAndManifest(target);
+      }
     }
 
     async function switchMap(mapId) {

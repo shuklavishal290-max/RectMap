@@ -59,7 +59,7 @@
     }
 
     /* =========================================================================
-       INFINITE DOT-GRID CANVAS
+       INFINITE DOT-GRID CANVAS & GLOBAL PAN OVERLAY
        ========================================================================= */
     #viewport {
       position: fixed;
@@ -80,6 +80,25 @@
       background-color: #eff6ff;
     }
 
+    /* Fullscreen Pan Shield: captures 1-finger / mouse pan even when a huge PDF covers 100% of screen */
+    #pan-shield {
+      position: fixed;
+      inset: 0;
+      z-index: 32;
+      display: none;
+      cursor: grab;
+      touch-action: none;
+      background: rgba(37, 99, 235, 0.03);
+    }
+
+    #pan-shield.active {
+      display: block;
+    }
+
+    #pan-shield.grabbing {
+      cursor: grabbing;
+    }
+
     #world {
       position: absolute;
       top: 0;
@@ -92,8 +111,8 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 20000px;
-      height: 20000px;
+      width: 24000px;
+      height: 24000px;
       pointer-events: none;
       overflow: visible;
     }
@@ -111,7 +130,7 @@
       top: 10px;
       left: 10px;
       right: 10px;
-      z-index: 40;
+      z-index: 45;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -212,6 +231,7 @@
     .btn-export:hover { background: #d1fae5; }
 
     .btn-active { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
+    .btn-pan-active { background: #0f172a; color: #ffffff; border-color: #0f172a; box-shadow: 0 0 0 2.5px rgba(37, 99, 235, 0.35); }
     .btn-icon { width: 32px; padding: 0; }
 
     .status-dot {
@@ -254,7 +274,7 @@
     }
 
     /* =========================================================================
-       CORNER-RESIZABLE RECTANGULAR MIND MAP CARDS
+       CORNER-RESIZABLE & TOUCH-DRAGGABLE RECTANGULAR CARDS
        ========================================================================= */
     .node-card {
       position: absolute;
@@ -267,13 +287,18 @@
       display: flex;
       flex-direction: column;
       transition: box-shadow 0.16s, border-color 0.16s;
-      touch-action: none;
       overflow: hidden;
     }
 
     .node-card.selected {
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.24), var(--shadow-lg);
+      box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.34), var(--shadow-lg);
       z-index: 20;
+    }
+
+    .node-card.dragging-card {
+      box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.45), 0 24px 54px -10px rgba(15, 23, 42, 0.32);
+      z-index: 30;
+      opacity: 0.97;
     }
 
     .node-card.search-match {
@@ -315,25 +340,50 @@
     .node-card[data-color="slate"] .node-header { background: #f8fafc; border-bottom-color: #e2e8f0; }
     .node-card[data-color="slate"] .node-dot { background: #334155; }
 
+    /* Top Header Bar: Dedicated Touch + Mouse Move Handle */
     .node-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      padding: 8px 11px;
+      padding: 9px 11px;
       border-bottom: 1px solid var(--border);
       cursor: grab;
       flex-shrink: 0;
+      touch-action: none;
+      user-select: none;
     }
 
     .node-header:active { cursor: grabbing; }
 
+    .node-drag-grip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 22px;
+      border-radius: 5px;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: -1px;
+      background: rgba(15, 23, 42, 0.05);
+      flex-shrink: 0;
+      cursor: grab;
+    }
+
+    .node-card.selected .node-drag-grip {
+      background: rgba(37, 99, 235, 0.14);
+      color: #1d4ed8;
+    }
+
     .node-title-wrap {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       min-width: 0;
       flex: 1;
+      padding: 2px 0;
     }
 
     .node-dot {
@@ -360,8 +410,8 @@
     }
 
     .node-act-btn {
-      width: 24px;
-      height: 24px;
+      width: 25px;
+      height: 25px;
       border: none;
       background: transparent;
       color: var(--text-secondary);
@@ -372,6 +422,7 @@
       cursor: pointer;
       font-size: 12px;
       padding: 0;
+      touch-action: manipulation;
     }
 
     .node-act-btn:hover {
@@ -727,7 +778,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 6px 24px 6px 12px;
+      padding: 6px 26px 6px 12px;
       border-top: 1px solid #f1f5f9;
       font-size: 11px;
       color: var(--text-muted);
@@ -764,8 +815,8 @@
       position: absolute;
       right: 0;
       bottom: 0;
-      width: 24px;
-      height: 24px;
+      width: 26px;
+      height: 26px;
       cursor: nwse-resize;
       touch-action: none;
       display: flex;
@@ -789,7 +840,7 @@
     }
 
     /* =========================================================================
-       BOTTOM HINT & ZOOM CONTROLS
+       BOTTOM HINT, FLOATING CANVAS PAN / NAVIGATOR PAD & ZOOM CONTROLS
        ========================================================================= */
     .bottom-hint {
       position: fixed;
@@ -806,17 +857,64 @@
       box-shadow: var(--shadow-sm);
     }
 
-    @media (max-width: 720px) { .bottom-hint { display: none; } }
+    @media (max-width: 820px) { .bottom-hint { display: none; } }
 
-    .zoom-pill {
+    .bottom-right-controls {
       position: fixed;
       bottom: 12px;
       right: 12px;
-      z-index: 35;
+      z-index: 45;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    /* Floating Canvas Pan / Navigator Pad (works even when a large PDF covers 100% of screen) */
+    .canvas-nav-pad {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 6px 8px;
+      box-shadow: var(--shadow-md);
+    }
+
+    .pan-joystick {
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      background: #f1f5f9;
+      border: 1.5px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      position: relative;
+      font-size: 15px;
+      color: #0f172a;
+      box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    .pan-joystick:active, .pan-joystick.grabbing {
+      cursor: grabbing;
+      background: #dbeafe;
+      border-color: #2563eb;
+      color: #1d4ed8;
+    }
+
+    .zoom-pill {
+      pointer-events: auto;
       display: flex;
       align-items: center;
       gap: 4px;
-      background: rgba(255, 255, 255, 0.95);
+      background: rgba(255, 255, 255, 0.96);
       backdrop-filter: blur(10px);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -827,7 +925,7 @@
     .zoom-pill span {
       font-size: 12px;
       font-weight: 600;
-      min-width: 42px;
+      min-width: 40px;
       text-align: center;
       color: var(--text-primary);
     }
@@ -1054,7 +1152,7 @@
 
     #toast {
       position: fixed;
-      bottom: 64px;
+      bottom: 124px;
       left: 50%;
       transform: translateX(-50%) translateY(20px);
       z-index: 10000;
@@ -1074,7 +1172,7 @@
     #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     @media print {
-      .top-chrome, .bottom-hint, .zoom-pill, .modal-backdrop, #toast, .node-resize-handle { display: none !important; }
+      .top-chrome, .bottom-hint, .bottom-right-controls, .modal-backdrop, #toast, .node-resize-handle, #pan-shield { display: none !important; }
       body, #viewport { overflow: visible !important; background: #ffffff !important; }
       #world { transform: none !important; position: static !important; }
       .node-card {
@@ -1112,6 +1210,9 @@
     </div>
   </div>
 
+  <!-- Fullscreen Canvas Pan Shield (Active when Pan Mode is ON or Space is held) -->
+  <div id="pan-shield"></div>
+
   <!-- Top Chrome (Horizontally scrollable on mobile, NO nested popovers) -->
   <div class="top-chrome">
     <div class="toolbar-row">
@@ -1132,6 +1233,7 @@
     <div class="toolbar-row">
       <button class="btn btn-dark" onclick="addChildNode()">+ Child</button>
       <button class="btn btn-blue" onclick="addFreeNode()">⊞ Free Block</button>
+      <button class="btn" id="btn-pan-mode" onclick="togglePanMode()" title="Pan Canvas Mode (drag anywhere, even over full-screen PDFs)">✋ Pan</button>
       <button class="btn" id="btn-link-mode" onclick="toggleLinkMode()">🔗 Link</button>
       <button class="btn" onclick="openModal('modal-tidy')">⑂ Tidy</button>
       <button class="btn btn-icon" onclick="toggleExpandAll(true)" title="Expand All Blocks">⤢</button>
@@ -1148,16 +1250,23 @@
     </div>
   </div>
 
-  <!-- Bottom Hint & Zoom Controls -->
+  <!-- Bottom Hint & Floating Canvas Pan / Navigator Pad + Zoom Controls -->
   <div class="bottom-hint">
-    <strong>Drag corner ⌟</strong> to resize block • <strong>Tap 📄</strong> to embed PDF • <strong>Select PDF text</strong> to Highlight or Extract Child Block
+    <strong>Tap block</strong> to select • <strong>Drag header (⠿)</strong> to move • <strong>Drag corner ⌟</strong> to resize • <strong>✋ Pan / Trackpad</strong> to pan over large PDFs
   </div>
 
-  <div class="zoom-pill">
-    <button class="btn btn-icon" onclick="adjustZoom(-0.12)" title="Zoom Out">−</button>
-    <span id="zoom-label">40%</span>
-    <button class="btn btn-icon" onclick="adjustZoom(0.12)" title="Zoom In">+</button>
-    <button class="btn" onclick="fitView()">Fit View</button>
+  <div class="bottom-right-controls">
+    <div class="canvas-nav-pad" title="Pan Canvas Even When Large PDF Covers Screen">
+      <div class="pan-joystick" id="pan-joystick" title="Touch &amp; drag pad to pan background">✥</div>
+      <button class="btn" id="btn-pan-pad-toggle" onclick="togglePanMode()" style="height:34px;">✋ Pan Canvas</button>
+    </div>
+
+    <div class="zoom-pill">
+      <button class="btn btn-icon" onclick="adjustZoom(-0.12)" title="Zoom Out">−</button>
+      <span id="zoom-label">40%</span>
+      <button class="btn btn-icon" onclick="adjustZoom(0.12)" title="Zoom In">+</button>
+      <button class="btn" onclick="fitView()">Fit View</button>
+    </div>
   </div>
 
   <!-- Hidden File Inputs -->
@@ -1494,10 +1603,10 @@
       </div>
       <div class="modal-body">
         <ul style="padding-left:18px; margin:0;">
+          <li><strong>Select &amp; Move Blocks:</strong> Tap any block to select it, then touch &amp; drag its top header bar (<code>⠿</code>) to move it smoothly across the canvas.</li>
+          <li><strong>Pan Over Full-Screen PDFs:</strong> When a large PDF covers the screen, drag the bottom-right <strong>✥ Trackpad</strong>, toggle <strong>✋ Pan / Pan Canvas</strong>, use two fingers anywhere on screen, or hold <code>Space + Drag</code>.</li>
           <li><strong>Corner-Resizable PDF Blocks:</strong> Drag the bottom-right corner grip (<code>⌟</code>) on any block with mouse or touch, or use the size preset button (<code>↔</code>) to expand for comfortable PDF reading.</li>
-          <li><strong>Two-Tier Binary Drive Sync:</strong> PDFs are stored as binary <code>pdf-&lt;id&gt;.pdf</code> files in your account's <code>RectMap_Vault</code> folder and fetched on demand on other devices, while annotations &amp; page state sync immediately in <code>map-&lt;id&gt;.json</code>.</li>
-          <li><strong>PDF Annotations &amp; Indexing:</strong> Select any PDF text to highlight in 4 colors or <strong>Extract to Child Block</strong> with citation; toggle <strong>📌 Pin</strong> to drop page notes; use <strong>📑 TOC</strong> and <strong>🔍</strong> to browse chapters and full-text page indexes.</li>
-          <li><strong>Per-Account Vault Isolation:</strong> Each signed-in Google account uses its own isolated namespace (<code>acct_&lt;email&gt;</code>) so different logins never mix maps or PDFs.</li>
+          <li><strong>PDF Annotations &amp; Indexing:</strong> Select PDF text to highlight or <strong>Extract to Child Block</strong>; toggle <strong>📌 Pin</strong> to drop page notes; use <strong>📑 TOC</strong> and <strong>🔍</strong> to browse chapters and full-text page indexes.</li>
         </ul>
       </div>
     </div>
@@ -1551,8 +1660,8 @@
               content:
                 "Consider minimizing a twice continuously differentiable non-convex objective $f : \\mathbb{R}^n \\to \\mathbb{R}$ over a feasible set $F \\subseteq \\mathbb{R}^n$:\n\n" +
                 "$$\\min_{x \\in F} f(x), \\qquad \\lim_{\\|x\\|\\to\\infty} f(x) = +\\infty$$\n\n" +
-                "- **Challenge:** Standard descent methods can stall near *strict saddle points* or *degenerate flat regions*.\n" +
-                "- **Interactive PDF:** Tap 📄 on any block header and drag its bottom-right corner (`⌟`) to resize for PDF reading.",
+                "- **Tap & Move:** Tap any block to select it, then drag its top header (`⠿`) to move it anywhere.\n" +
+                "- **Interactive PDF:** Tap 📄 on any header and drag its bottom-right corner (`⌟`) to resize for PDF reading.",
               attachments: [],
               pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
               annotations: []
@@ -1711,6 +1820,8 @@
     let quickPdfTargetNodeId = null;
     let linkMode = false;
     let linkSourceId = null;
+    let panMode = false;
+    let spacePanHeld = false;
     let searchQuery = "";
     let importMode = "new";
 
@@ -1721,19 +1832,23 @@
     let cam = { x: 40, y: 70, scale: 0.92 };
     let isPanning = false;
     let panStart = { x: 0, y: 0 };
-    let draggingNode = null;
-    let dragOffset = { x: 0, y: 0 };
+
+    // Dedicated Node Header Drag State (supports both Touch & Mouse reliably)
+    let activeCardDrag = null; // { node, cardEl, startClientX, startClientY, origX, origY, moved }
+
+    // Corner Resize State
     let resizingNode = null;
     let resizeStart = { clientX: 0, clientY: 0, width: 340, height: 220 };
-    let pinchDistStart = 0;
-    let pinchScaleStart = 1;
+
+    // Two-Finger Pinch & Pan State
+    let twoFingerStart = null; // { dist, midX, midY, scale, camX, camY }
 
     // PDF.js Instances & Page Text Search Index Cache
     const pdfDocCache = new Map();
-    const pdfTextIndexCache = new Map(); // pdfStorageKey -> [{ page, text }]
+    const pdfTextIndexCache = new Map();
     const pdfFetchingSet = new Set();
 
-    // Google Drive Multi-Account State (Isolated per accountKey: "local" or "acct_<email>")
+    // Google Drive Multi-Account State
     let driveAccounts = JSON.parse(localStorage.getItem("rectmap_drive_accounts") || "[]");
     let activeDriveEmail = localStorage.getItem("rectmap_active_drive_email") || "";
     let tokenClient = null;
@@ -1777,7 +1892,6 @@
       });
     }
 
-    // Two-Tier Binary PDF Storage in IndexedDB (`pdfs` store)
     function putPdfBinaryInDB(pdfId, arrayBuffer, fileName, accountKey = getCurrentAccountKey()) {
       const pdfStorageKey = `${accountKey}::${pdfId}`;
       return new Promise((resolve, reject) => {
@@ -1825,7 +1939,6 @@
         mapObj.updatedAt = Date.now();
       }
 
-      // Ensure lightweight map JSON never bloats with raw binary PDFs (kept in `pdfs` store + Drive binary)
       const cleanMap = JSON.parse(
         JSON.stringify(mapObj, (k, v) => {
           if (k === "buffer") return undefined;
@@ -1957,7 +2070,7 @@
     }
 
     /* =========================================================================
-       4. MARKDOWN + KATEX RENDERING & CORNER-RESIZABLE CARDS
+       4. MARKDOWN + KATEX RENDERING & ONE-TAP SELECT + HEADER DRAG CARDS
        ========================================================================= */
     function renderMarkdownAndMath(rawText) {
       const mathPlaceholders = [];
@@ -2068,11 +2181,19 @@
           card.classList.add("search-match");
         }
 
-        // Card Header
+        // One-tap anywhere on the card selects it immediately (adds .selected ring)
+        card.addEventListener("pointerdown", () => {
+          if (selectedNodeId !== node.id) {
+            selectNode(node.id);
+          }
+        });
+
+        // Card Header (Dedicated Touch & Mouse Drag Handle with ⠿ grip)
         const header = document.createElement("div");
         header.className = "node-header";
         header.innerHTML = `
           <div class="node-title-wrap">
+            <span class="node-drag-grip" title="Drag header to move block">⠿</span>
             <span class="node-dot"></span>
             <span class="node-title" title="${escapeHtml(node.title)}">${escapeHtml(node.title)}</span>
           </div>
@@ -2086,36 +2207,43 @@
           </div>
         `;
 
-        header.addEventListener("pointerdown", (e) => {
+        // Unified Touch + Mouse Header Drag Start
+        const startHeaderDrag = (clientX, clientY, e) => {
           if (e.target.closest(".node-act-btn")) return;
           e.stopPropagation();
+          if (e.cancelable) e.preventDefault();
+
           selectNode(node.id);
           if (linkMode) {
             handleLinkClick(node.id);
             return;
           }
-          pushHistory();
-          draggingNode = node;
-          dragOffset.x = (e.clientX - cam.x) / cam.scale - node.x;
-          dragOffset.y = (e.clientY - cam.y) / cam.scale - node.y;
-          header.setPointerCapture(e.pointerId);
+
+          activeCardDrag = {
+            node,
+            cardEl: card,
+            startClientX: clientX,
+            startClientY: clientY,
+            origX: node.x,
+            origY: node.y,
+            moved: false
+          };
+          card.classList.add("dragging-card");
+        };
+
+        header.addEventListener("mousedown", (e) => {
+          if (e.button !== 0) return;
+          startHeaderDrag(e.clientX, e.clientY, e);
         });
 
-        header.addEventListener("pointermove", (e) => {
-          if (!draggingNode || draggingNode.id !== node.id) return;
-          node.x = Math.round(((e.clientX - cam.x) / cam.scale - dragOffset.x) / 10) * 10;
-          node.y = Math.round(((e.clientY - cam.y) / cam.scale - dragOffset.y) / 10) * 10;
-          card.style.left = `${node.x}px`;
-          card.style.top = `${node.y}px`;
-          renderEdges();
-        });
-
-        header.addEventListener("pointerup", async () => {
-          if (draggingNode && draggingNode.id === node.id) {
-            draggingNode = null;
-            await saveMapToDB(currentMap);
-          }
-        });
+        header.addEventListener(
+          "touchstart",
+          (e) => {
+            if (e.touches.length !== 1) return;
+            startHeaderDrag(e.touches[0].clientX, e.touches[0].clientY, e);
+          },
+          { passive: false }
+        );
 
         header.querySelectorAll(".node-act-btn").forEach((btn) => {
           btn.addEventListener("click", async (e) => {
@@ -2161,14 +2289,16 @@
         body.className = `node-body ${node.collapsed ? "collapsed" : ""}`;
         body.innerHTML = renderMarkdownAndMath(node.content);
 
+        // One-tap selects card; if already selected and collapsed, expands it
         body.addEventListener("click", (e) => {
           e.stopPropagation();
+          const wasAlreadySelected = selectedNodeId === node.id;
           selectNode(node.id);
           if (linkMode) {
             handleLinkClick(node.id);
             return;
           }
-          if (node.collapsed) {
+          if (node.collapsed && wasAlreadySelected) {
             node.collapsed = false;
             saveMapToDB(currentMap);
             renderAll();
@@ -2203,7 +2333,7 @@
           scrollArea.appendChild(hitBanner);
         }
 
-        // In-Rectangle Interactive PDF Reader (when PDF attached and card expanded)
+        // In-Rectangle Interactive PDF Reader
         if (hasExpandedPdf) {
           node.pdfState = node.pdfState || {
             activeIdx: 0,
@@ -2235,6 +2365,7 @@
             chip.textContent = `${isPdf ? "📄" : "📎"} ${att.name}`;
             chip.addEventListener("click", (e) => {
               e.stopPropagation();
+              selectNode(node.id);
               if (isPdf) {
                 const pdfListIdx = pdfList.findIndex((p) => p.idx === idx);
                 node.pdfState = node.pdfState || { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" };
@@ -2308,41 +2439,35 @@
         const resizeHandle = document.createElement("div");
         resizeHandle.className = "node-resize-handle";
         resizeHandle.title = "Drag corner to resize block";
-        resizeHandle.addEventListener("pointerdown", (e) => {
+
+        const startCornerResize = (clientX, clientY, e) => {
           e.stopPropagation();
+          if (e.cancelable) e.preventDefault();
           selectNode(node.id);
           pushHistory();
           node.collapsed = false;
           resizingNode = node;
           resizeStart = {
-            clientX: e.clientX,
-            clientY: e.clientY,
+            clientX,
+            clientY,
             width: card.offsetWidth || node.width || 340,
             height: card.offsetHeight || node.height || 240
           };
-          resizeHandle.setPointerCapture(e.pointerId);
+        };
+
+        resizeHandle.addEventListener("mousedown", (e) => {
+          if (e.button !== 0) return;
+          startCornerResize(e.clientX, e.clientY, e);
         });
 
-        resizeHandle.addEventListener("pointermove", (e) => {
-          if (!resizingNode || resizingNode.id !== node.id) return;
-          const dx = (e.clientX - resizeStart.clientX) / cam.scale;
-          const dy = (e.clientY - resizeStart.clientY) / cam.scale;
-          const newW = Math.round(Math.min(1100, Math.max(280, resizeStart.width + dx)) / 10) * 10;
-          const newH = Math.round(Math.min(1200, Math.max(160, resizeStart.height + dy)) / 10) * 10;
-          node.width = newW;
-          node.height = newH;
-          card.style.width = `${newW}px`;
-          card.style.height = `${newH}px`;
-          renderEdges();
-        });
-
-        resizeHandle.addEventListener("pointerup", async () => {
-          if (resizingNode && resizingNode.id === node.id) {
-            resizingNode = null;
-            await saveMapToDB(currentMap);
-            renderAll();
-          }
-        });
+        resizeHandle.addEventListener(
+          "touchstart",
+          (e) => {
+            if (e.touches.length !== 1) return;
+            startCornerResize(e.touches[0].clientX, e.touches[0].clientY, e);
+          },
+          { passive: false }
+        );
 
         card.appendChild(resizeHandle);
 
@@ -2378,7 +2503,7 @@
         shell.style.margin = "0";
         shell.style.minHeight = "68dvh";
       }
-      shell.addEventListener("pointerdown", (e) => e.stopPropagation());
+      shell.addEventListener("mousedown", (e) => e.stopPropagation());
       shell.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
 
       node.pdfState = node.pdfState || {
@@ -2416,18 +2541,18 @@
         </div>
       `;
 
-      // 2. Collapsible Drawer (Search / TOC / Annotations List)
+      // 2. Collapsible Drawer
       const drawer = document.createElement("div");
       drawer.className = "card-pdf-drawer";
       drawer.style.display = "none";
 
-      // 3. PDF Stage (Canvas + SVG Highlight Overlay + Pin Markers + Selectable Text Layer)
+      // 3. PDF Stage
       const stage = document.createElement("div");
       stage.className = "card-pdf-stage" + (state.pinMode ? " pin-cursor" : "");
       if (isFullscreen) stage.style.maxHeight = "60dvh";
       stage.innerHTML = `<div style="color:#cbd5e1;font-size:12px;padding:24px;">Loading PDF &amp; building search index...</div>`;
 
-      // 4. Text Selection Action Bar (Highlight Colors + Extract to Child Block)
+      // 4. Text Selection Action Bar
       const selBar = document.createElement("div");
       selBar.className = "pdf-selection-bar";
       selBar.style.display = "none";
@@ -2457,7 +2582,6 @@
         });
       };
 
-      // Highlight & Extract to Child Block Handlers
       selBar.querySelectorAll("[data-hl-color]").forEach((dot) => {
         dot.addEventListener("click", async (e) => {
           e.stopPropagation();
@@ -2521,7 +2645,6 @@
         showToast(`Extracted child block from Page ${pageNum}`);
       });
 
-      // Toolbar Controls
       const pageInput = toolbar.querySelector("[data-pdf-role='page-input']");
       pageInput.addEventListener("change", async () => {
         const total = Number(stage.dataset.totalPages || 1);
@@ -2620,11 +2743,9 @@
       const cacheKey = `${accountKey}::${pdfId}`;
       if (pdfDocCache.has(cacheKey)) return pdfDocCache.get(cacheKey);
 
-      // 1. Check local IndexedDB `pdfs` binary store
       let record = await getPdfBinaryFromDB(pdfId, accountKey);
       let arrayBuffer = record?.buffer || null;
 
-      // 2. Fallback: legacy inline dataUrl if present
       if (!arrayBuffer && att.dataUrl) {
         const base64 = att.dataUrl.split(",")[1];
         const binary = atob(base64);
@@ -2634,7 +2755,6 @@
         await putPdfBinaryInDB(pdfId, arrayBuffer, att.name, accountKey);
       }
 
-      // 3. Two-Tier Cloud Fetch: Pull binary `pdf-<pdfId>.pdf` from Google Drive on demand
       if (!arrayBuffer && getActiveAccount()) {
         arrayBuffer = await fetchPdfBinaryFromDrive(pdfId, att.name);
       }
@@ -2647,7 +2767,6 @@
       const pdfDoc = await loadingTask.promise;
       pdfDocCache.set(cacheKey, pdfDoc);
 
-      // Build background page-level search index if not cached yet
       if (!pdfTextIndexCache.has(cacheKey)) {
         buildPdfSearchIndex(pdfDoc, cacheKey);
       }
@@ -2722,7 +2841,6 @@
         ctx.scale(dpr, dpr);
         await page.render({ canvasContext: ctx, viewport }).promise;
 
-        // Render SVG Highlight Layer
         const pageAnnots = (node.annotations || []).filter(
           (a) => a.pdfId === att.pdfId && a.page === state.page
         );
@@ -2745,7 +2863,6 @@
             });
           });
 
-        // Render Selectable Text Layer
         const textLayerDiv = document.createElement("div");
         textLayerDiv.className = "pdf-text-layer";
         const textContent = await page.getTextContent();
@@ -2758,7 +2875,6 @@
           });
         }
 
-        // Capture Text Selection for Highlight / Extract to Child Block
         const checkSelection = () => {
           const sel = window.getSelection();
           if (!sel || sel.isCollapsed || !sel.rangeCount) {
@@ -2791,7 +2907,6 @@
         textLayerDiv.addEventListener("mouseup", checkSelection);
         textLayerDiv.addEventListener("touchend", () => setTimeout(checkSelection, 60));
 
-        // Pin Placement Click Handler when Pin Mode is active
         wrap.addEventListener("click", (e) => {
           if (!state.pinMode) return;
           e.stopPropagation();
@@ -2810,7 +2925,6 @@
         wrap.appendChild(svgOverlay);
         wrap.appendChild(textLayerDiv);
 
-        // Render Numbered Pin Markers
         const pagePins = pageAnnots.filter((a) => a.type === "pin");
         pagePins.forEach((pin, pIdx) => {
           const marker = document.createElement("div");
@@ -3123,13 +3237,29 @@
     }
 
     /* =========================================================================
-       6. NODE, LINK, LAYOUT & SEARCH OPERATIONS
+       6. NODE, PAN MODE, LINK, LAYOUT & SEARCH OPERATIONS
        ========================================================================= */
     function selectNode(id) {
       selectedNodeId = id;
       document.querySelectorAll(".node-card").forEach((el) => {
         el.classList.toggle("selected", el.dataset.id === id);
       });
+    }
+
+    function togglePanMode(forceState = null) {
+      panMode = forceState !== null ? Boolean(forceState) : !panMode;
+      const shield = document.getElementById("pan-shield");
+      const topBtn = document.getElementById("btn-pan-mode");
+      const padBtn = document.getElementById("btn-pan-pad-toggle");
+
+      shield.classList.toggle("active", panMode);
+      topBtn.classList.toggle("btn-pan-active", panMode);
+      padBtn.classList.toggle("btn-pan-active", panMode);
+      padBtn.textContent = panMode ? "✓ Done Panning" : "✋ Pan Canvas";
+
+      if (panMode) {
+        showToast("Pan Canvas Mode ON — drag anywhere to move around large PDFs");
+      }
     }
 
     async function addChildNode(parentId = selectedNodeId) {
@@ -3511,7 +3641,6 @@
           const pdfId = `pdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
           const arrayBuffer = await file.arrayBuffer();
 
-          // Tier 1: Store binary PDF in local IndexedDB `pdfs` store
           await putPdfBinaryInDB(pdfId, arrayBuffer, file.name, accountKey);
 
           node.attachments.push({
@@ -3532,7 +3661,6 @@
           if (!node.width || node.width < 480) node.width = 500;
           if (!node.height || node.height < 520) node.height = 560;
 
-          // Tier 2: Upload binary `pdf-<pdfId>.pdf` to Google Drive if signed in
           if (getActiveAccount()) {
             uploadPdfBinaryToDrive(pdfId, arrayBuffer, file.name);
           }
@@ -3579,7 +3707,7 @@
     }
 
     /* =========================================================================
-       8. VAULT MODAL & TWO-TIER CLOUD SYNC (MAPS + BINARY PDFS PER ACCOUNT)
+       8. VAULT MODAL & TWO-TIER CLOUD SYNC
        ========================================================================= */
     async function openVaultModal() {
       renderVaultList();
@@ -3989,7 +4117,6 @@
       return await upRes.json();
     }
 
-    // Tier-2 Binary PDF Upload to Google Drive (`pdf-<pdfId>.pdf`)
     async function uploadPdfBinaryToDrive(pdfId, arrayBuffer, originalName) {
       const acc = getActiveAccount();
       if (!acc || Date.now() > acc.expiresAt - 60000) return;
@@ -4026,7 +4153,6 @@
       }
     }
 
-    // Tier-2 Binary PDF On-Demand Fetch from Google Drive
     async function fetchPdfBinaryFromDrive(pdfId, fileName, showFeedback = false) {
       const acc = getActiveAccount();
       const accountKey = getCurrentAccountKey();
@@ -4225,7 +4351,6 @@
           }
         }
 
-        // Ensure any locally cached PDFs in active maps are also backed up as binary in Drive
         const driveFileNames = new Set(filesList.map((f) => f.name));
         for (const m of maps) {
           for (const n of m.nodes || []) {
@@ -4297,7 +4422,6 @@
       const lower = name.toLowerCase();
 
       try {
-        // 1. RectMap JSON Backup
         if (lower.endsWith(".json") || file.type === "application/json") {
           const text = await file.text();
           const parsed = JSON.parse(text);
@@ -4306,7 +4430,6 @@
           return;
         }
 
-        // 2. Round-Trip Self-Contained HTML Snapshot
         if (lower.endsWith(".html") || lower.endsWith(".htm") || file.type === "text/html") {
           const text = await file.text();
           const doc = new DOMParser().parseFromString(text, "text/html");
@@ -4323,7 +4446,6 @@
           return;
         }
 
-        // 3. OPML or FreeMind/XMind (.mm) XML
         if (lower.endsWith(".opml") || lower.endsWith(".mm") || lower.endsWith(".xml")) {
           const text = await file.text();
           const xmlMap = parseXmlMindMap(text, name.replace(/\.(opml|mm|xml)$/i, ""));
@@ -4331,7 +4453,6 @@
           return;
         }
 
-        // 4. Markdown (.md) or Plain Text (.txt)
         if (lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".txt") || file.type.startsWith("text/")) {
           const text = await file.text();
           const parsedMap = parseMarkdownOrTextToMap(text, name.replace(/\.(md|markdown|txt)$/i, ""));
@@ -4339,7 +4460,6 @@
           return;
         }
 
-        // 5. PDF or Image
         const isPdf = lower.endsWith(".pdf") || file.type === "application/pdf";
         const isImg = file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|svg)$/i.test(lower);
         if (isPdf || isImg) {
@@ -4918,7 +5038,7 @@
     }
 
     /* =========================================================================
-       12. MODAL HELPERS, GESTURES & KEYBOARD SHORTCUTS
+       12. MODAL HELPERS, UNIFIED GESTURES (HEADER DRAG + PAN SHIELD + JOYSTICK)
        ========================================================================= */
     function openModal(id) {
       if (id === "modal-vault") renderVaultList();
@@ -4956,27 +5076,195 @@
 
     function setupViewportGestures() {
       const vp = document.getElementById("viewport");
+      const shield = document.getElementById("pan-shield");
+      const joystick = document.getElementById("pan-joystick");
 
-      vp.addEventListener("pointerdown", (e) => {
-        if (e.target !== vp && e.target.id !== "world" && e.target.id !== "edges-svg") return;
+      // Helper to begin panning from background, pan-shield, or bottom-right pan trackpad
+      const startCanvasPan = (clientX, clientY, targetEl = vp) => {
         isPanning = true;
-        vp.classList.add("grabbing");
-        panStart.x = e.clientX - cam.x;
-        panStart.y = e.clientY - cam.y;
+        targetEl.classList.add("grabbing");
+        panStart.x = clientX - cam.x;
+        panStart.y = clientY - cam.y;
+      };
+
+      // 1. Empty Canvas Background Pan (Mouse & Touch)
+      vp.addEventListener("mousedown", (e) => {
+        if (e.button === 1 || spacePanHeld) {
+          e.preventDefault();
+          startCanvasPan(e.clientX, e.clientY, vp);
+          return;
+        }
+        if (e.target !== vp && e.target.id !== "world" && e.target.id !== "edges-svg") return;
+        startCanvasPan(e.clientX, e.clientY, vp);
       });
 
-      window.addEventListener("pointermove", (e) => {
-        if (!isPanning) return;
-        cam.x = e.clientX - panStart.x;
-        cam.y = e.clientY - panStart.y;
-        applyCamera();
-      });
+      vp.addEventListener(
+        "touchstart",
+        (e) => {
+          // Two-finger pan & pinch-zoom ANYWHERE on viewport (even over an expanded full-screen PDF!)
+          if (e.touches.length === 2) {
+            isPanning = false;
+            activeCardDrag = null;
+            resizingNode = null;
+            const t0 = e.touches[0];
+            const t1 = e.touches[1];
+            twoFingerStart = {
+              dist: Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY),
+              midX: (t0.clientX + t1.clientX) / 2,
+              midY: (t0.clientY + t1.clientY) / 2,
+              scale: cam.scale,
+              camX: cam.x,
+              camY: cam.y
+            };
+            return;
+          }
+          if (e.touches.length === 1) {
+            if (e.target !== vp && e.target.id !== "world" && e.target.id !== "edges-svg") return;
+            startCanvasPan(e.touches[0].clientX, e.touches[0].clientY, vp);
+          }
+        },
+        { passive: true }
+      );
 
-      window.addEventListener("pointerup", () => {
-        isPanning = false;
-        vp.classList.remove("grabbing");
+      // 2. Fullscreen Pan Shield (when Pan Mode is active or Spacebar held)
+      shield.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        startCanvasPan(e.clientX, e.clientY, shield);
       });
+      shield.addEventListener(
+        "touchstart",
+        (e) => {
+          if (e.touches.length === 1) {
+            if (e.cancelable) e.preventDefault();
+            startCanvasPan(e.touches[0].clientX, e.touches[0].clientY, shield);
+          }
+        },
+        { passive: false }
+      );
 
+      // 3. Dedicated Bottom-Right Pan Trackpad (works even when a huge PDF covers 100% of the screen!)
+      joystick.addEventListener("mousedown", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        startCanvasPan(e.clientX, e.clientY, joystick);
+      });
+      joystick.addEventListener(
+        "touchstart",
+        (e) => {
+          e.stopPropagation();
+          if (e.touches.length === 1) {
+            if (e.cancelable) e.preventDefault();
+            startCanvasPan(e.touches[0].clientX, e.touches[0].clientY, joystick);
+          }
+        },
+        { passive: false }
+      );
+
+      // 4. Unified Window Move Handler (Card Header Drag, Corner Resize, Canvas Pan, Two-Finger Pan+Pinch)
+      const handleMove = (clientX, clientY) => {
+        if (activeCardDrag) {
+          const dx = (clientX - activeCardDrag.startClientX) / cam.scale;
+          const dy = (clientY - activeCardDrag.startClientY) / cam.scale;
+          if (!activeCardDrag.moved && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
+            pushHistory();
+            activeCardDrag.moved = true;
+          }
+          if (activeCardDrag.moved) {
+            activeCardDrag.node.x = Math.round((activeCardDrag.origX + dx) / 10) * 10;
+            activeCardDrag.node.y = Math.round((activeCardDrag.origY + dy) / 10) * 10;
+            activeCardDrag.cardEl.style.left = `${activeCardDrag.node.x}px`;
+            activeCardDrag.cardEl.style.top = `${activeCardDrag.node.y}px`;
+            renderEdges();
+          }
+          return;
+        }
+
+        if (resizingNode) {
+          const dx = (clientX - resizeStart.clientX) / cam.scale;
+          const dy = (clientY - resizeStart.clientY) / cam.scale;
+          const newW = Math.round(Math.min(1200, Math.max(280, resizeStart.width + dx)) / 10) * 10;
+          const newH = Math.round(Math.min(1400, Math.max(160, resizeStart.height + dy)) / 10) * 10;
+          resizingNode.width = newW;
+          resizingNode.height = newH;
+          const cardEl = document.querySelector(`.node-card[data-id="${resizingNode.id}"]`);
+          if (cardEl) {
+            cardEl.style.width = `${newW}px`;
+            cardEl.style.height = `${newH}px`;
+          }
+          renderEdges();
+          return;
+        }
+
+        if (isPanning) {
+          cam.x = clientX - panStart.x;
+          cam.y = clientY - panStart.y;
+          applyCamera();
+        }
+      };
+
+      window.addEventListener("mousemove", (e) => handleMove(e.clientX, e.clientY));
+
+      window.addEventListener(
+        "touchmove",
+        (e) => {
+          if (e.touches.length === 2 && twoFingerStart) {
+            const t0 = e.touches[0];
+            const t1 = e.touches[1];
+            const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+            const midX = (t0.clientX + t1.clientX) / 2;
+            const midY = (t0.clientY + t1.clientY) / 2;
+
+            const nextScale = Math.min(2.0, Math.max(0.3, twoFingerStart.scale * (dist / Math.max(10, twoFingerStart.dist))));
+            const worldMidX = (twoFingerStart.midX - twoFingerStart.camX) / twoFingerStart.scale;
+            const worldMidY = (twoFingerStart.midY - twoFingerStart.camY) / twoFingerStart.scale;
+
+            cam.scale = nextScale;
+            cam.x = midX - worldMidX * nextScale;
+            cam.y = midY - worldMidY * nextScale;
+            applyCamera();
+            return;
+          }
+
+          if (e.touches.length === 1 && (activeCardDrag || resizingNode || isPanning)) {
+            if (e.cancelable) e.preventDefault();
+            handleMove(e.touches[0].clientX, e.touches[0].clientY);
+          }
+        },
+        { passive: false }
+      );
+
+      // 5. Unified Release Handler
+      const handleRelease = async () => {
+        if (activeCardDrag) {
+          const dragRef = activeCardDrag;
+          activeCardDrag = null;
+          dragRef.cardEl.classList.remove("dragging-card");
+          if (dragRef.moved) {
+            await saveMapToDB(currentMap);
+          }
+        }
+
+        if (resizingNode) {
+          resizingNode = null;
+          await saveMapToDB(currentMap);
+          renderAll();
+        }
+
+        if (isPanning) {
+          isPanning = false;
+          vp.classList.remove("grabbing");
+          shield.classList.remove("grabbing");
+          joystick.classList.remove("grabbing");
+        }
+
+        twoFingerStart = null;
+      };
+
+      window.addEventListener("mouseup", handleRelease);
+      window.addEventListener("touchend", handleRelease);
+      window.addEventListener("touchcancel", handleRelease);
+
+      // Wheel zoom on canvas background
       vp.addEventListener(
         "wheel",
         (e) => {
@@ -4991,7 +5279,7 @@
         { passive: false }
       );
 
-      // Drag & Drop files onto canvas background to attach/import
+      // Drag & Drop files onto canvas background
       vp.addEventListener("dragover", (e) => {
         e.preventDefault();
         vp.classList.add("canvas-drag-over");
@@ -5006,39 +5294,14 @@
           }
         }
       });
-
-      // Two-finger pinch zoom on mobile
-      vp.addEventListener(
-        "touchstart",
-        (e) => {
-          if (e.touches.length === 2) {
-            isPanning = false;
-            const dx = e.touches[0].clientX - e.touches[1].clientX;
-            const dy = e.touches[0].clientY - e.touches[1].clientY;
-            pinchDistStart = Math.hypot(dx, dy);
-            pinchScaleStart = cam.scale;
-          }
-        },
-        { passive: true }
-      );
-
-      vp.addEventListener(
-        "touchmove",
-        (e) => {
-          if (e.touches.length === 2 && pinchDistStart > 0) {
-            const dx = e.touches[0].clientX - e.touches[1].clientX;
-            const dy = e.touches[0].clientY - e.touches[1].clientY;
-            const dist = Math.hypot(dx, dy);
-            cam.scale = Math.min(2.0, Math.max(0.3, pinchScaleStart * (dist / pinchDistStart)));
-            applyCamera();
-          }
-        },
-        { passive: true }
-      );
     }
 
     window.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+      if (e.code === "Space" && !e.target.matches("input, textarea") && !spacePanHeld) {
+        e.preventDefault();
+        spacePanHeld = true;
+        document.getElementById("pan-shield").classList.add("active");
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
         document.getElementById("search-input").focus();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
@@ -5054,6 +5317,16 @@
       } else if (e.key === "Escape") {
         document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
         if (linkMode) toggleLinkMode();
+        if (panMode) togglePanMode(false);
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space" && spacePanHeld) {
+        spacePanHeld = false;
+        if (!panMode) {
+          document.getElementById("pan-shield").classList.remove("active");
+        }
       }
     });
 

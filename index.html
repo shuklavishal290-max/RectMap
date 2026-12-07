@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="RectMap" />
-  <title>RectMap v2.0.3 — Research Mind Map &amp; LaTeX Vault</title>
+  <title>RectMap v2.0.3 — Research Mind Map, Interactive PDF &amp; LaTeX Vault</title>
 
   <!-- Inline Web App Manifest for Android / Desktop PWA Install -->
   <link rel="manifest" href='data:application/manifest+json,{"name":"RectMap v2.0.3","short_name":"RectMap","start_url":".","display":"standalone","background_color":"#f8fafc","theme_color":"#0f172a","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 192 192%27%3E%3Crect width=%27192%27 height=%27192%27 rx=%2740%27 fill=%27%230f172a%27/%3E%3Crect x=%2734%27 y=%2744%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%233b82f6%27/%3E%3Crect x=%27106%27 y=%2732%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%2310b981%27/%3E%3Crect x=%27106%27 y=%27108%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%238b5cf6%27/%3E%3Cpath d=%27M86 65 C96 65 96 53 106 53 M86 65 C96 65 96 129 106 129%27 stroke=%27%2394a3b8%27 stroke-width=%275%27 fill=%27none%27/%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}' />
@@ -16,6 +16,9 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+
+  <!-- PDF.js 3.11.174 for In-Rectangle Interactive PDF Rendering & Text Search -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
 
   <!-- Google Identity Services for OAuth 2.0 Google Drive Sync -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -77,6 +80,12 @@
       cursor: grabbing;
     }
 
+    #viewport.canvas-drag-over {
+      outline: 3px dashed #2563eb;
+      outline-offset: -8px;
+      background-color: #eff6ff;
+    }
+
     #world {
       position: absolute;
       top: 0;
@@ -89,8 +98,8 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 14000px;
-      height: 14000px;
+      width: 16000px;
+      height: 16000px;
       pointer-events: none;
       overflow: visible;
     }
@@ -117,7 +126,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      background: rgba(255, 255, 255, 0.94);
+      background: rgba(255, 255, 255, 0.95);
       backdrop-filter: blur(12px);
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -243,6 +252,16 @@
       background: #d1fae5;
     }
 
+    .btn-import {
+      background: #f5f3ff;
+      color: #6d28d9;
+      border-color: #ddd6fe;
+    }
+
+    .btn-import:hover {
+      background: #ede9fe;
+    }
+
     .btn-active {
       background: #fef3c7;
       color: #b45309;
@@ -307,15 +326,19 @@
     /* Rectangular Mind Map Nodes */
     .node-card {
       position: absolute;
-      width: 320px;
+      width: 330px;
       background: #ffffff;
       border: 1.5px solid var(--border-strong);
       border-radius: 14px;
       box-shadow: var(--shadow-md);
       display: flex;
       flex-direction: column;
-      transition: box-shadow 0.18s, border-color 0.18s;
+      transition: box-shadow 0.18s, border-color 0.18s, width 0.18s;
       touch-action: none;
+    }
+
+    .node-card.has-pdf-expanded {
+      width: 460px;
     }
 
     .node-card.selected {
@@ -404,7 +427,7 @@
     .node-actions {
       display: flex;
       align-items: center;
-      gap: 3px;
+      gap: 2px;
       flex-shrink: 0;
     }
 
@@ -494,6 +517,134 @@
       overflow-y: hidden;
     }
 
+    /* =========================================================================
+       IN-RECTANGLE INTERACTIVE PDF VIEWER
+       ========================================================================= */
+    .card-pdf-shell {
+      margin: 0 12px 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #0f172a;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      user-select: text;
+    }
+
+    .card-pdf-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 6px 8px;
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 11px;
+      border-bottom: 1px solid #334155;
+    }
+
+    .card-pdf-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .pdf-mini-btn {
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .pdf-mini-btn:hover {
+      background: #475569;
+    }
+
+    .pdf-mini-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .card-pdf-search-bar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 8px;
+      background: #0f172a;
+      border-bottom: 1px solid #334155;
+    }
+
+    .card-pdf-search-bar input {
+      flex: 1;
+      min-width: 0;
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #f8fafc;
+      border-radius: 5px;
+      padding: 3px 7px;
+      font-size: 11px;
+      outline: none;
+    }
+
+    .card-pdf-stage {
+      position: relative;
+      max-height: 360px;
+      overflow: auto;
+      background: #334155;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 8px;
+      touch-action: pan-x pan-y;
+    }
+
+    .pdf-canvas-wrap {
+      position: relative;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      background: #ffffff;
+    }
+
+    .pdf-canvas-wrap canvas {
+      display: block;
+    }
+
+    /* Selectable text layer over PDF canvas */
+    .pdf-text-layer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      opacity: 0.25;
+      line-height: 1;
+      user-select: text;
+    }
+
+    .pdf-text-layer span {
+      color: transparent;
+      position: absolute;
+      white-space: pre;
+      cursor: text;
+      transform-origin: 0% 0%;
+    }
+
+    .pdf-text-layer span::selection {
+      background: rgba(37, 99, 235, 0.65);
+    }
+
+    .pdf-search-snippet {
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 11px;
+      padding: 6px 9px;
+      border-top: 1px solid #334155;
+      max-height: 76px;
+      overflow-y: auto;
+    }
+
     .node-attachments {
       display: flex;
       flex-wrap: wrap;
@@ -514,6 +665,13 @@
       border-radius: 6px;
       cursor: pointer;
       max-width: 100%;
+    }
+
+    .att-chip.active-pdf {
+      background: #dbeafe;
+      border-color: #93c5fd;
+      color: #1d4ed8;
+      font-weight: 600;
     }
 
     .att-chip:hover {
@@ -637,7 +795,7 @@
     }
 
     .modal-card.wide {
-      max-width: min(94vw, 760px);
+      max-width: min(94vw, 840px);
     }
 
     @keyframes modalPop {
@@ -662,6 +820,10 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .modal-close {
@@ -676,6 +838,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
     }
 
     .modal-body {
@@ -712,7 +875,7 @@
       margin-bottom: 5px;
     }
 
-    .form-input, .form-textarea {
+    .form-input, .form-textarea, .form-select {
       width: 100%;
       padding: 9px 11px;
       border-radius: 10px;
@@ -732,7 +895,7 @@
     .form-textarea {
       font-family: var(--font-mono);
       font-size: 12.5px;
-      min-height: 190px;
+      min-height: 180px;
       resize: vertical;
       line-height: 1.5;
     }
@@ -804,6 +967,31 @@
       color: #1e40af;
       font-size: 12px;
       margin-bottom: 12px;
+    }
+
+    .mode-toggle-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .mode-pill {
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border-strong);
+      background: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      color: var(--text-secondary);
+    }
+
+    .mode-pill.active {
+      border-color: #2563eb;
+      background: #eff6ff;
+      color: #1d4ed8;
     }
 
     /* Outliner Tree Rows */
@@ -907,8 +1095,8 @@
   <!-- Top Chrome (Horizontally scrollable on mobile, NO nested popovers!) -->
   <div class="top-chrome">
     <div class="toolbar-row">
-      <button class="btn" onclick="openVaultModal()" title="Manage Maps &amp; Cloud Vault">📁 Vault</button>
-      <button class="btn" onclick="openModal('modal-outliner')" title="Keyboard Outliner">☰ Outliner</button>
+      <button class="btn" onclick="openVaultModal()" title="Manage Maps &amp; Account Vault">📁 Vault</button>
+      <button class="btn" onclick="openModal('modal-outliner')" title="Synchronized Outliner">☰ Outliner</button>
       <div class="brand-pill">
         <span class="brand-icon">⊞</span>
         <span>RectMap</span>
@@ -934,14 +1122,15 @@
         <span class="status-dot" id="drive-status-dot"></span>
         <span id="drive-btn-label">☁️ Drive Sync</span>
       </button>
-      <button class="btn btn-export" onclick="openModal('modal-export')">⬇ Export / File</button>
+      <button class="btn btn-import" onclick="openImportModal()">⬆ Import</button>
+      <button class="btn btn-export" onclick="openModal('modal-export')">⬇ Export</button>
       <button class="btn btn-icon" onclick="openModal('modal-help')" title="Shortcuts &amp; Guide">?</button>
     </div>
   </div>
 
   <!-- Bottom Hint & Zoom Controls -->
   <div class="bottom-hint">
-    <strong>Click</strong> block to expand • <strong>Double-click</strong> to edit • <strong>Drop</strong> .md / .txt / Image / PDF onto any card
+    <strong>Click</strong> block to expand • <strong>Double-click</strong> to edit • <strong>Drop</strong> .pdf / .md / .json / Image onto any card or canvas
   </div>
 
   <div class="zoom-pill">
@@ -952,34 +1141,35 @@
   </div>
 
   <!-- Hidden File Inputs -->
-  <input type="file" id="import-json-input" accept=".json,application/json" style="display:none" onchange="handleImportJSON(event)" />
-  <input type="file" id="attach-file-input" style="display:none" onchange="handleManualAttach(event)" />
+  <input type="file" id="universal-import-input" accept=".json,.md,.markdown,.txt,.opml,.mm,.xml,.html,.htm,.pdf,image/*,application/json,text/markdown,text/plain,application/pdf" multiple style="display:none" onchange="handleUniversalImportFiles(event)" />
+  <input type="file" id="attach-file-input" accept=".pdf,.md,.txt,image/*,application/pdf" multiple style="display:none" onchange="handleManualAttach(event)" />
+  <input type="file" id="quick-pdf-input" accept=".pdf,application/pdf" style="display:none" onchange="handleQuickCardPdfAttach(event)" />
 
   <!-- =======================================================================
        ROOT-LEVEL VIEWPORT-CENTERED MODALS (FIXED TO BODY, MOBILE & DESKTOP SAFE)
        ======================================================================= -->
 
-  <!-- 1. Google Drive Sync Modal -->
+  <!-- 1. Google Drive Sync Modal (With Per-Account Isolation) -->
   <div class="modal-backdrop" id="modal-drive" onclick="closeModalOnBackdrop(event, 'modal-drive')">
     <div class="modal-card">
       <div class="modal-header">
-        <div class="modal-title">☁️ Google Drive Vault Sync</div>
+        <div class="modal-title">☁️ Per-Account Drive Vault Sync</div>
         <button class="modal-close" onclick="closeModal('modal-drive')">✕</button>
       </div>
       <div class="modal-body">
         <p style="margin-top:0; color:var(--text-secondary);">
-          Two-way syncs all maps &amp; folders privately inside <strong>RectMap_Vault</strong> on your Google Drive using <code>drive.file</code> scope.
+          Each Google account keeps its own isolated local &amp; Drive <strong>RectMap_Vault</strong> folder (maps &amp; PDFs never mix across accounts).
         </p>
 
         <div id="drive-accounts-section"></div>
 
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
           <button class="btn btn-blue" style="flex:1;" onclick="signInWithGoogle(true)">+ Sign in with Google</button>
-          <button class="btn" id="btn-sync-now" onclick="fullVaultSyncWithDrive(true)" disabled>🔄 Sync All Maps Now</button>
+          <button class="btn" id="btn-sync-now" onclick="fullVaultSyncWithDrive(true)" disabled>🔄 Sync Vault Now</button>
         </div>
 
         <div id="drive-sync-log" style="margin-top:10px; font-size:12px; color:var(--text-muted); background:#f8fafc; padding:9px 11px; border-radius:8px; border:1px solid var(--border);">
-          Ready. Click <strong>Sign in with Google</strong> to connect your Drive vault.
+          Active Namespace: <strong>local</strong> (Sign in to sync an isolated Google Drive vault).
         </div>
 
         <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
@@ -997,11 +1187,11 @@
     </div>
   </div>
 
-  <!-- 2. Vault / Map Switcher Modal (With Two-Way Cloud Pull/Refresh) -->
+  <!-- 2. Vault / Map Switcher Modal (Scoped Strictly to Active Account Namespace) -->
   <div class="modal-backdrop" id="modal-vault" onclick="closeModalOnBackdrop(event, 'modal-vault')">
     <div class="modal-card">
       <div class="modal-header">
-        <div class="modal-title">📁 Local &amp; Cloud Vault</div>
+        <div class="modal-title" id="vault-modal-title">📁 Vault</div>
         <button class="modal-close" onclick="closeModal('modal-vault')">✕</button>
       </div>
       <div class="modal-body">
@@ -1019,11 +1209,134 @@
     </div>
   </div>
 
-  <!-- 3. Block Editor Modal (Markdown + LaTeX + Attachments) -->
+  <!-- 3. Universal Import Modal (Round-Trip & Multi-Format) -->
+  <div class="modal-backdrop" id="modal-import" onclick="closeModalOnBackdrop(event, 'modal-import')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">⬆ Import &amp; Round-Trip Open</div>
+        <button class="modal-close" onclick="closeModal('modal-import')">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label">1. Choose Import Destination Mode</label>
+        <div class="mode-toggle-group">
+          <div class="mode-pill active" id="import-mode-new" onclick="setImportMode('new')">
+            🗂️ Open as New Map in Vault
+          </div>
+          <div class="mode-pill" id="import-mode-attach" onclick="setImportMode('attach')">
+            🔗 Attach / Merge into Current Map
+          </div>
+        </div>
+
+        <label class="form-label">2. Select File(s) to Import</label>
+        <div class="menu-list">
+          <button class="menu-item" onclick="triggerUniversalImport('.json,.html,.htm,application/json,text/html')">
+            <div>
+              <div class="menu-item-title">RectMap Backup (.json) or Snapshot (.html)</div>
+              <div class="menu-item-sub">Full round-trip restore of blocks, links, LaTeX &amp; embedded PDFs</div>
+            </div>
+            <span>📦</span>
+          </button>
+          <button class="menu-item" onclick="triggerUniversalImport('.md,.markdown,.txt,text/markdown,text/plain')">
+            <div>
+              <div class="menu-item-title">Markdown (.md) or Plain Text Outline (.txt)</div>
+              <div class="menu-item-sub">Builds hierarchical cards from # headings or indented bullets</div>
+            </div>
+            <span>📝</span>
+          </button>
+          <button class="menu-item" onclick="triggerUniversalImport('.opml,.mm,.xml,text/xml,application/xml')">
+            <div>
+              <div class="menu-item-title">Mind Map / Outline XML (.opml / .mm)</div>
+              <div class="menu-item-sub">Imports FreeMind, XMind, or OPML mind-map trees</div>
+            </div>
+            <span>🗺️</span>
+          </button>
+          <button class="menu-item" onclick="triggerUniversalImport('.pdf,image/*,application/pdf')">
+            <div>
+              <div class="menu-item-title">Interactive PDF (.pdf) or Image (.png / .jpg / .svg)</div>
+              <div class="menu-item-sub">Opens inside a rectangle card with full PDF viewer &amp; Drive sync</div>
+            </div>
+            <span>📄</span>
+          </button>
+          <button class="menu-item" onclick="triggerUniversalImport('')">
+            <div>
+              <div class="menu-item-title">Browse Any Supported File...</div>
+              <div class="menu-item-sub">.json, .md, .txt, .opml, .mm, .html, .pdf, images</div>
+            </div>
+            <span>📂</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Round-Trip Export Modal -->
+  <div class="modal-backdrop" id="modal-export" onclick="closeModalOnBackdrop(event, 'modal-export')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">⬇ Export (All Formats Re-Importable)</div>
+        <button class="modal-close" onclick="closeModal('modal-export')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="menu-list">
+          <button class="menu-item" onclick="exportJSON()">
+            <div>
+              <div class="menu-item-title">RectMap Full Vault Backup (.json)</div>
+              <div class="menu-item-sub">Lossless round-trip backup including PDFs, images, links &amp; layout</div>
+            </div>
+            <span>📦</span>
+          </button>
+          <button class="menu-item" onclick="exportMarkdown()">
+            <div>
+              <div class="menu-item-title">Structured Markdown (.md)</div>
+              <div class="menu-item-sub">Hierarchical # headings + LaTeX (re-importable into blocks)</div>
+            </div>
+            <span>📝</span>
+          </button>
+          <button class="menu-item" onclick="exportOPML()">
+            <div>
+              <div class="menu-item-title">Mind Map / Outliner XML (.opml)</div>
+              <div class="menu-item-sub">Standard OPML tree compatible with RectMap &amp; external tools</div>
+            </div>
+            <span>🗺️</span>
+          </button>
+          <button class="menu-item" onclick="exportPlainText()">
+            <div>
+              <div class="menu-item-title">Indented Plain Text Outline (.txt)</div>
+              <div class="menu-item-sub">Clean indented tree (re-importable via Import → .txt)</div>
+            </div>
+            <span>📄</span>
+          </button>
+          <button class="menu-item" onclick="exportStandaloneHTML()">
+            <div>
+              <div class="menu-item-title">Self-Contained HTML Snapshot (.html)</div>
+              <div class="menu-item-sub">Rendered KaTeX web page with embedded round-trip state</div>
+            </div>
+            <span>🌐</span>
+          </button>
+          <button class="menu-item" onclick="exportVectorSVG()">
+            <div>
+              <div class="menu-item-title">Vector Diagram (.svg)</div>
+              <div class="menu-item-sub">Scalable vector graphic of cards &amp; connections</div>
+            </div>
+            <span>📐</span>
+          </button>
+          <button class="menu-item" onclick="printToPDF()">
+            <div>
+              <div class="menu-item-title">Print / Save as PDF</div>
+              <div class="menu-item-sub">Clean expanded research sheet via system print dialog</div>
+            </div>
+            <span>🖨️</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Block Editor Modal (Markdown + LaTeX + PDF/File Attachments) -->
   <div class="modal-backdrop" id="modal-editor" onclick="closeModalOnBackdrop(event, 'modal-editor')">
     <div class="modal-card wide">
       <div class="modal-header">
-        <div class="modal-title">✏️ Edit Block (Markdown + LaTeX)</div>
+        <div class="modal-title">✏️ Edit Block (Markdown + LaTeX + PDF)</div>
         <button class="modal-close" onclick="closeModal('modal-editor')">✕</button>
       </div>
       <div class="modal-body">
@@ -1041,8 +1354,8 @@
         </div>
         <div class="form-group" style="margin-bottom:0;">
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-            <label class="form-label" style="margin:0;">Attachments (.md, .txt, Images, PDF)</label>
-            <button class="btn" onclick="triggerAttachFile()">📎 Attach File</button>
+            <label class="form-label" style="margin:0;">Embedded PDFs &amp; Attachments</label>
+            <button class="btn" onclick="triggerAttachFile()">📎 Attach PDF / File</button>
           </div>
           <div id="edit-attachments-list" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
         </div>
@@ -1054,7 +1367,7 @@
     </div>
   </div>
 
-  <!-- 4. Full Block Reader / Attachment Preview Modal -->
+  <!-- 6. Full Block / Fullscreen Interactive PDF Reader Modal -->
   <div class="modal-backdrop" id="modal-reader" onclick="closeModalOnBackdrop(event, 'modal-reader')">
     <div class="modal-card wide">
       <div class="modal-header">
@@ -1069,7 +1382,7 @@
     </div>
   </div>
 
-  <!-- 5. Tidy Auto-Layout Modal -->
+  <!-- 7. Tidy Auto-Layout Modal -->
   <div class="modal-backdrop" id="modal-tidy" onclick="closeModalOnBackdrop(event, 'modal-tidy')">
     <div class="modal-card">
       <div class="modal-header">
@@ -1104,63 +1417,7 @@
     </div>
   </div>
 
-  <!-- 6. Export / File Modal -->
-  <div class="modal-backdrop" id="modal-export" onclick="closeModalOnBackdrop(event, 'modal-export')">
-    <div class="modal-card">
-      <div class="modal-header">
-        <div class="modal-title">⬇ Export &amp; Backup</div>
-        <button class="modal-close" onclick="closeModal('modal-export')">✕</button>
-      </div>
-      <div class="modal-body">
-        <div class="menu-list">
-          <button class="menu-item" onclick="exportJSON()">
-            <div>
-              <div class="menu-item-title">Export JSON Vault File (.json)</div>
-              <div class="menu-item-sub">Full lossless backup including attachments &amp; positions</div>
-            </div>
-            <span>📦</span>
-          </button>
-          <button class="menu-item" onclick="document.getElementById('import-json-input').click()">
-            <div>
-              <div class="menu-item-title">Import JSON Backup (.json)</div>
-              <div class="menu-item-sub">Restore or load a previously exported RectMap file</div>
-            </div>
-            <span>📥</span>
-          </button>
-          <button class="menu-item" onclick="exportMarkdown()">
-            <div>
-              <div class="menu-item-title">Export Structured Markdown (.md)</div>
-              <div class="menu-item-sub">Clean hierarchical Markdown + LaTeX document</div>
-            </div>
-            <span>📝</span>
-          </button>
-          <button class="menu-item" onclick="exportVectorSVG()">
-            <div>
-              <div class="menu-item-title">Export Vector SVG (.svg)</div>
-              <div class="menu-item-sub">Scalable vector diagram of rectangular blocks &amp; connectors</div>
-            </div>
-            <span>📐</span>
-          </button>
-          <button class="menu-item" onclick="exportStandaloneHTML()">
-            <div>
-              <div class="menu-item-title">Export Standalone HTML Reader (.html)</div>
-              <div class="menu-item-sub">Shareable offline web document with rendered KaTeX</div>
-            </div>
-            <span>🌐</span>
-          </button>
-          <button class="menu-item" onclick="printToPDF()">
-            <div>
-              <div class="menu-item-title">Print / Save as PDF</div>
-              <div class="menu-item-sub">Clean expanded research sheet via browser print dialog</div>
-            </div>
-            <span>🖨️</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 7. Keyboard Outliner Modal -->
+  <!-- 8. Keyboard Outliner Modal -->
   <div class="modal-backdrop" id="modal-outliner" onclick="closeModalOnBackdrop(event, 'modal-outliner')">
     <div class="modal-card wide">
       <div class="modal-header">
@@ -1180,7 +1437,7 @@
     </div>
   </div>
 
-  <!-- 8. Shortcuts & Help Modal -->
+  <!-- 9. Shortcuts & Help Modal -->
   <div class="modal-backdrop" id="modal-help" onclick="closeModalOnBackdrop(event, 'modal-help')">
     <div class="modal-card">
       <div class="modal-header">
@@ -1189,11 +1446,10 @@
       </div>
       <div class="modal-body">
         <ul style="padding-left:18px; margin:0;">
-          <li><strong>Pan &amp; Zoom:</strong> Drag empty grid background to pan; pinch or scroll wheel to zoom.</li>
-          <li><strong>Expand / Collapse:</strong> Click a card body or <em>Expand / Collapse</em> toggle; click ⤢ in the header for full-screen reading.</li>
-          <li><strong>Edit Markdown + LaTeX:</strong> Double-click any card or tap its ✏️ icon. Use <code>$x^2$</code> for inline math and <code>$$\nabla f(x)=0$$</code> for display math.</li>
-          <li><strong>Cross-Links:</strong> Tap <strong>🔗 Link</strong>, then tap source block and target block to draw a dashed cross-reference edge. Click any edge to remove it.</li>
-          <li><strong>Two-Way Cloud Vault:</strong> Any new mind map created in <strong>📁 Vault</strong> is immediately uploaded to <code>RectMap_Vault</code> on Google Drive and pulled automatically on your PC or phone.</li>
+          <li><strong>In-Card Interactive PDFs:</strong> Tap 📄 on any card header (or drop/import a <code>.pdf</code>) to open an interactive PDF viewer right inside that rectangle with page navigation, zoom, text search, and automatic IndexedDB + Google Drive saving.</li>
+          <li><strong>Per-Account Drive Isolation:</strong> Each signed-in Google account gets its own isolated local &amp; Drive <code>RectMap_Vault</code> so different logins never mix files.</li>
+          <li><strong>Round-Trip Import &amp; Export:</strong> Export as <code>.json</code>, <code>.md</code>, <code>.opml</code>, <code>.txt</code>, or <code>.html</code>, and re-import any of them back into your Vault or current map via <strong>⬆ Import</strong>.</li>
+          <li><strong>Pan, Zoom &amp; Links:</strong> Drag background to pan; pinch/wheel to zoom; tap <strong>🔗 Link</strong> then two blocks to draw cross-links.</li>
         </ul>
       </div>
     </div>
@@ -1203,22 +1459,29 @@
 
   <script>
     /* =========================================================================
-       1. CONSTANTS, PRE-CONFIGURED CLIENT ID & DEFAULT RESEARCH MAPS
+       1. CONSTANTS, PDF.JS WORKER & DEFAULT RESEARCH MAPS
        ========================================================================= */
     const DEFAULT_CLIENT_ID = "84140235892-m9jcl5b8tjkno7fdjo7scldeguea9v6o.apps.googleusercontent.com";
     const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email";
-    const DB_NAME = "RectMapVaultDB_v2";
+    const DB_NAME = "RectMapVaultDB_v3";
     const DB_VERSION = 1;
     const VAULT_FOLDER_NAME = "RectMap_Vault";
     const VAULT_INDEX_FILE = "vault-index.json";
 
     const COLORS = ["blue", "green", "purple", "amber", "rose", "slate"];
 
-    function getDefaultMaps() {
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    function getDefaultMapsForNamespace(ns) {
+      if (ns !== "local") return [];
       const baseTime = 1700000000000;
       return [
         {
           id: "map-nonconvex-opt",
+          accountKey: "local",
           title: "Non-Convex Optimization",
           updatedAt: baseTime + 4000,
           nodes: [
@@ -1233,8 +1496,9 @@
                 "Consider minimizing a twice continuously differentiable non-convex objective $f : \\mathbb{R}^n \\to \\mathbb{R}$ over a feasible set $F \\subseteq \\mathbb{R}^n$:\n\n" +
                 "$$\\min_{x \\in F} f(x), \\qquad \\lim_{\\|x\\|\\to\\infty} f(x) = +\\infty$$\n\n" +
                 "- **Challenge:** Standard descent methods can stall near *strict saddle points* or *degenerate flat regions*.\n" +
-                "- **Click** any rectangular block to expand its full mathematical formulation without circular clipping.",
-              attachments: []
+                "- **PDF Ready:** Tap 📄 on any card header to embed and browse an interactive PDF inside that block.",
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
             },
             {
               id: "n-opt",
@@ -1247,7 +1511,8 @@
                 "For an unconstrained local minimizer $x^* \\in \\mathbb{R}^n$, necessary optimality conditions require:\n\n" +
                 "$$\\nabla f(x^*) = 0 \\quad \\text{and} \\quad \\nabla^2 f(x^*) \\succeq 0$$\n\n" +
                 "**Strict Saddle Property:** A stationary point $x$ is a strict saddle if $\\lambda_{\\min}(\\nabla^2 f(x)) < 0$. Perturbed gradient descent escapes strict saddles in $\\tilde{\\mathcal{O}}(\\epsilon^{-2})$ iterations.",
-              attachments: []
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
             },
             {
               id: "n-tangent",
@@ -1260,7 +1525,8 @@
                 "For constrained problems $x \\in F$, first-order stationarity is characterized via the **normal cone** $N_F(x)$:\n\n" +
                 "$$-\\nabla f(x) \\in N_F(x) = \\{v \\in \\mathbb{R}^n : \\langle v, y - x \\rangle \\le 0,\\; \\forall y \\in F\\}$$\n\n" +
                 "Curvature-aware Riemannian or projected Newton steps exploit negative curvature along the tangent cone $T_F(x)$.",
-              attachments: []
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
             },
             {
               id: "n-invex",
@@ -1273,7 +1539,8 @@
                 "Hanson's **invexity** generalizes convexity by replacing $(x - u)$ with a vector kernel $\\eta(x, u) \\in \\mathbb{R}^n$:\n\n" +
                 "$$f(x) - f(u) \\ge \\nabla f(u)^T \\eta(x, u), \\qquad \\forall x, u \\in F$$\n\n" +
                 "Every stationary point of an invex function is guaranteed to be a global minimizer.",
-              attachments: []
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
             },
             {
               id: "n-bench",
@@ -1289,7 +1556,8 @@
                 "| Perturbed GD | $\\nabla f$ | $\\tilde{\\mathcal{O}}(\\epsilon^{-2})$ |\n" +
                 "| Cubic Newton | $\\nabla f, \\nabla^2 f$ | $\\mathcal{O}(\\epsilon^{-3/2})$ |\n" +
                 "| Trust-Region | $\\nabla^2 f v$ | $\\tilde{\\mathcal{O}}(\\epsilon^{-7/4})$ |",
-              attachments: []
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
             }
           ],
           edges: [
@@ -1303,6 +1571,7 @@
         },
         {
           id: "map-diff-games",
+          accountKey: "local",
           title: "Differentiable Games & Dynamics",
           updatedAt: baseTime + 3000,
           nodes: [
@@ -1317,7 +1586,8 @@
                 "Each player $i \\in \\{1,\\dots,N\\}$ minimizes a smooth cost $f_i(x_i, x_{-i})$:\n\n" +
                 "$$\\min_{x_i \\in \\mathcal{X}_i} f_i(x_i, x_{-i})$$\n\n" +
                 "The simultaneous pseudo-gradient operator is $\\omega(x) = (\\nabla_{x_1} f_1(x), \\dots, \\nabla_{x_N} f_N(x))^T$.",
-              attachments: []
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
             },
             {
               id: "dg-nash",
@@ -1328,7 +1598,8 @@
               collapsed: true,
               content:
                 "A point $x^*$ is a **differential Nash equilibrium** if $\\omega(x^*) = 0$ and $\\nabla^2_{x_i x_i} f_i(x^*) \\succ 0$ for every player $i$.",
-              attachments: []
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
             },
             {
               id: "dg-symplectic",
@@ -1339,28 +1610,18 @@
               collapsed: true,
               content:
                 "Decomposing the game Jacobian $J(x) = S(x) + A(x)$ into symmetric potential and antisymmetric Hamiltonian parts prevents rotational cycling.",
-              attachments: []
-            },
-            {
-              id: "dg-extra",
-              title: "Extragradient & Optimistic GDA",
-              color: "amber",
-              x: 860,
-              y: 210,
-              collapsed: true,
-              content:
-                "Lookahead step $x_{k+1/2} = x_k - \\eta \\omega(x_k)$ followed by $x_{k+1} = x_k - \\eta \\omega(x_{k+1/2})$ achieves linear convergence on bilinear games.",
-              attachments: []
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
             }
           ],
           edges: [
             { id: "dge-1", source: "dg-root", target: "dg-nash", type: "tree", color: "#2563eb" },
-            { id: "dge-2", source: "dg-root", target: "dg-symplectic", type: "tree", color: "#10b981" },
-            { id: "dge-3", source: "dg-symplectic", target: "dg-extra", type: "tree", color: "#f59e0b" }
+            { id: "dge-2", source: "dg-root", target: "dg-symplectic", type: "tree", color: "#10b981" }
           ]
         },
         {
           id: "map-sip",
+          accountKey: "local",
           title: "Semi-Infinite Programming (SIP)",
           updatedAt: baseTime + 2000,
           nodes: [
@@ -1374,103 +1635,40 @@
               content:
                 "Finite decision variables $x \\in \\mathbb{R}^n$ subject to infinitely many constraints indexed by $y \\in Y$:\n\n" +
                 "$$\\min_{x \\in \\mathbb{R}^n} f(x) \\quad \\text{s.t.} \\quad g(x, y) \\le 0,\\; \\forall y \\in Y$$",
-              attachments: []
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
             },
             {
               id: "sip-kkt",
               title: "Generalized KKT & Reduction Ansatz",
               color: "blue",
               x: 470,
-              y: 110,
+              y: 160,
               collapsed: true,
               content:
                 "Under the **Reduction Ansatz**, active lower-level maximizers $y_j(x)$ locally reduce SIP to a finite nonlinear program.",
-              attachments: []
-            },
-            {
-              id: "sip-exchange",
-              title: "Exchange & Outer-Approximation Methods",
-              color: "amber",
-              x: 470,
-              y: 310,
-              collapsed: true,
-              content:
-                "Iteratively solves finite subproblems over $Y_k \\subset Y$ and appends global maximizers $y_{k+1} \\in \\arg\\max_{y \\in Y} g(x_k, y)$.",
-              attachments: []
-            },
-            {
-              id: "sip-gsip",
-              title: "Generalized SIP (GSIP)",
-              color: "rose",
-              x: 860,
-              y: 210,
-              collapsed: true,
-              content:
-                "When the index set $Y(x)$ depends on the upper-level variable $x$, disjunctive structures and re-entrant corners arise.",
-              attachments: []
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
             }
           ],
-          edges: [
-            { id: "sipe-1", source: "sip-root", target: "sip-kkt", type: "tree", color: "#2563eb" },
-            { id: "sipe-2", source: "sip-root", target: "sip-exchange", type: "tree", color: "#f59e0b" },
-            { id: "sipe-3", source: "sip-kkt", target: "sip-gsip", type: "tree", color: "#f43f5e" }
-          ]
-        },
-        {
-          id: "map-research-4",
-          title: "Research Map 4",
-          updatedAt: baseTime + 1000,
-          nodes: [
-            {
-              id: "r4-root",
-              title: "Research Map 4",
-              color: "blue",
-              x: 80,
-              y: 220,
-              collapsed: false,
-              content: "Central thesis or research question. Use **+ Child** to branch concepts.",
-              attachments: []
-            },
-            {
-              id: "r4-sub1",
-              title: "Literature & Problem Formulation",
-              color: "green",
-              x: 470,
-              y: 130,
-              collapsed: true,
-              content: "Key assumptions, notation, and baseline theorems.",
-              attachments: []
-            },
-            {
-              id: "r4-sub2",
-              title: "Proposed Algorithm & Convergence",
-              color: "purple",
-              x: 470,
-              y: 320,
-              collapsed: true,
-              content: "Step-size rules, Lyapunov potential function, and complexity rates.",
-              attachments: []
-            }
-          ],
-          edges: [
-            { id: "r4e-1", source: "r4-root", target: "r4-sub1", type: "tree", color: "#10b981" },
-            { id: "r4e-2", source: "r4-root", target: "r4-sub2", type: "tree", color: "#8b5cf6" }
-          ]
+          edges: [{ id: "sipe-1", source: "sip-root", target: "sip-kkt", type: "tree", color: "#2563eb" }]
         }
       ];
     }
 
     /* =========================================================================
-       2. APPLICATION STATE & INDEXEDDB PERSISTENCE
+       2. PER-ACCOUNT NAMESPACED STATE & INDEXEDDB PERSISTENCE
        ========================================================================= */
     let db = null;
     let maps = [];
     let currentMap = null;
-    let selectedNodeId = "n-root";
+    let selectedNodeId = null;
     let editingNodeId = null;
+    let quickPdfTargetNodeId = null;
     let linkMode = false;
     let linkSourceId = null;
     let searchQuery = "";
+    let importMode = "new"; // "new" | "attach"
 
     let undoStack = [];
     let redoStack = [];
@@ -1484,14 +1682,30 @@
     let pinchDistStart = 0;
     let pinchScaleStart = 1;
 
-    // Google Drive Multi-Account & Two-Way Vault State
+    // PDF Document Cache (in-memory PDF.js instances keyed by attachment id/hash)
+    const pdfDocCache = new Map();
+
+    // Google Drive Multi-Account State (Isolated per account email)
     let driveAccounts = JSON.parse(localStorage.getItem("rectmap_drive_accounts") || "[]");
     let activeDriveEmail = localStorage.getItem("rectmap_active_drive_email") || "";
-    let deletedMapIds = new Set(JSON.parse(localStorage.getItem("rectmap_deleted_map_ids") || "[]"));
     let tokenClient = null;
     let syncDebounceTimer = null;
     let isSyncingNow = false;
-    let cachedVaultFolderId = null;
+    const folderIdByAccount = new Map();
+
+    function getCurrentAccountKey() {
+      const acc = getActiveAccount();
+      return acc ? acc.email.toLowerCase() : "local";
+    }
+
+    function getDeletedIdsSet(accountKey = getCurrentAccountKey()) {
+      const raw = localStorage.getItem(`rectmap_deleted_${accountKey}`) || "[]";
+      return new Set(JSON.parse(raw));
+    }
+
+    function saveDeletedIdsSet(setObj, accountKey = getCurrentAccountKey()) {
+      localStorage.setItem(`rectmap_deleted_${accountKey}`, JSON.stringify([...setObj]));
+    }
 
     function getClientId() {
       return localStorage.getItem("rectmap_oauth_client_id") || DEFAULT_CLIENT_ID;
@@ -1503,7 +1717,11 @@
         req.onupgradeneeded = (e) => {
           const database = e.target.result;
           if (!database.objectStoreNames.contains("maps")) {
-            database.createObjectStore("maps", { keyPath: "id" });
+            const store = database.createObjectStore("maps", { keyPath: "storageKey" });
+            store.createIndex("accountKey", "accountKey", { unique: false });
+          }
+          if (!database.objectStoreNames.contains("blobs")) {
+            database.createObjectStore("blobs", { keyPath: "blobKey" });
           }
         };
         req.onsuccess = () => resolve(req.result);
@@ -1511,29 +1729,77 @@
       });
     }
 
-    async function loadAllMapsFromDB() {
+    // Legacy migration from v2 store if present
+    async function migrateLegacyV2IfNeeded() {
+      try {
+        const dbs = indexedDB.databases ? await indexedDB.databases() : [];
+        if (!dbs.some((d) => d.name === "RectMapVaultDB_v2")) return;
+        const alreadyMigrated = localStorage.getItem("rectmap_v2_migrated_v3");
+        if (alreadyMigrated) return;
+
+        const oldReq = indexedDB.open("RectMapVaultDB_v2", 1);
+        oldReq.onsuccess = async () => {
+          const oldDb = oldReq.result;
+          if (!oldDb.objectStoreNames.contains("maps")) return;
+          const tx = oldDb.transaction("maps", "readonly");
+          const getAll = tx.objectStore("maps").getAll();
+          getAll.onsuccess = async () => {
+            const oldMaps = getAll.result || [];
+            for (const m of oldMaps) {
+              m.accountKey = "local";
+              m.storageKey = `local::${m.id}`;
+              await saveMapToDB(m, false, true);
+            }
+            localStorage.setItem("rectmap_v2_migrated_v3", "1");
+          };
+        };
+      } catch (e) {
+        // Ignore if indexedDB.databases() unsupported
+      }
+    }
+
+    async function loadMapsForAccount(accountKey = getCurrentAccountKey()) {
       return new Promise((resolve, reject) => {
         const tx = db.transaction("maps", "readonly");
         const store = tx.objectStore("maps");
         const req = store.getAll();
-        req.onsuccess = () => resolve(req.result || []);
+        req.onsuccess = () => {
+          const all = req.result || [];
+          resolve(all.filter((m) => (m.accountKey || "local") === accountKey));
+        };
         req.onerror = () => reject(req.error);
       });
     }
 
     async function saveMapToDB(mapObj, triggerCloudSync = true, preserveTimestamp = false) {
+      const accountKey = mapObj.accountKey || getCurrentAccountKey();
+      mapObj.accountKey = accountKey;
+      mapObj.storageKey = `${accountKey}::${mapObj.id}`;
       if (!preserveTimestamp) {
         mapObj.updatedAt = Date.now();
       }
+
+      // Persist heavy attachment blobs in dedicated IndexedDB blob store as well
+      for (const node of mapObj.nodes || []) {
+        for (const att of node.attachments || []) {
+          if (att.dataUrl) {
+            att.blobId = att.blobId || `blob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+            await putBlobInDB(`${accountKey}::${att.blobId}`, att.dataUrl);
+          }
+        }
+      }
+
       return new Promise((resolve, reject) => {
         const tx = db.transaction("maps", "readwrite");
         const store = tx.objectStore("maps");
         const req = store.put(mapObj);
         req.onsuccess = () => {
-          const idx = maps.findIndex((m) => m.id === mapObj.id);
-          if (idx >= 0) maps[idx] = mapObj;
-          else maps.push(mapObj);
-          if (triggerCloudSync && getActiveAccount()) {
+          if (accountKey === getCurrentAccountKey()) {
+            const idx = maps.findIndex((m) => m.id === mapObj.id);
+            if (idx >= 0) maps[idx] = mapObj;
+            else maps.push(mapObj);
+          }
+          if (triggerCloudSync && getActiveAccount() && accountKey === getCurrentAccountKey()) {
             scheduleDriveSync(mapObj);
           }
           resolve();
@@ -1542,18 +1808,86 @@
       });
     }
 
-    async function deleteMapFromDB(mapId) {
-      deletedMapIds.add(mapId);
-      localStorage.setItem("rectmap_deleted_map_ids", JSON.stringify([...deletedMapIds]));
+    async function deleteMapFromDB(mapId, accountKey = getCurrentAccountKey()) {
+      const delSet = getDeletedIdsSet(accountKey);
+      delSet.add(mapId);
+      saveDeletedIdsSet(delSet, accountKey);
+
       return new Promise((resolve, reject) => {
         const tx = db.transaction("maps", "readwrite");
-        const req = tx.objectStore("maps").delete(mapId);
+        const req = tx.objectStore("maps").delete(`${accountKey}::${mapId}`);
         req.onsuccess = () => {
-          maps = maps.filter((m) => m.id !== mapId);
+          if (accountKey === getCurrentAccountKey()) {
+            maps = maps.filter((m) => m.id !== mapId);
+          }
           resolve();
         };
         req.onerror = () => reject(req.error);
       });
+    }
+
+    function putBlobInDB(blobKey, dataUrl) {
+      return new Promise((resolve) => {
+        const tx = db.transaction("blobs", "readwrite");
+        tx.objectStore("blobs").put({ blobKey, dataUrl });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    }
+
+    function getBlobFromDB(blobKey) {
+      return new Promise((resolve) => {
+        const tx = db.transaction("blobs", "readonly");
+        const req = tx.objectStore("blobs").get(blobKey);
+        req.onsuccess = () => resolve(req.result?.dataUrl || null);
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    async function switchActiveNamespace(newAccountKey) {
+      undoStack = [];
+      redoStack = [];
+      maps = await loadMapsForAccount(newAccountKey);
+
+      if (maps.length === 0) {
+        if (newAccountKey === "local") {
+          const defaults = getDefaultMapsForNamespace("local");
+          for (const m of defaults) {
+            await saveMapToDB(m, false, true);
+          }
+          maps = defaults;
+        } else {
+          // Create a clean starter map for this newly connected account if its Drive is also empty
+          const starter = {
+            id: "map-welcome-" + Date.now().toString(36),
+            accountKey: newAccountKey,
+            title: "My Research Workspace",
+            updatedAt: Date.now(),
+            nodes: [
+              {
+                id: "n-root-" + Date.now().toString(36),
+                title: "My Research Workspace",
+                color: "blue",
+                x: 100,
+                y: 220,
+                collapsed: false,
+                content: `Isolated workspace for **${newAccountKey}**.\n\nUse **+ Child**, **⬆ Import**, or tap 📄 on any block to embed interactive PDFs.`,
+                attachments: [],
+                pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+              }
+            ],
+            edges: []
+          };
+          await saveMapToDB(starter, false, true);
+          maps = [starter];
+        }
+      }
+
+      maps.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      currentMap = maps[0];
+      selectedNodeId = currentMap.nodes[0]?.id || null;
+      renderAll();
+      fitView();
     }
 
     /* =========================================================================
@@ -1562,7 +1896,7 @@
     function pushHistory() {
       if (!currentMap) return;
       undoStack.push(JSON.stringify(currentMap));
-      if (undoStack.length > 40) undoStack.shift();
+      if (undoStack.length > 35) undoStack.shift();
       redoStack = [];
     }
 
@@ -1591,7 +1925,7 @@
     }
 
     /* =========================================================================
-       4. MARKDOWN + KATEX RENDERING & CANVAS DOM
+       4. MARKDOWN + KATEX RENDERING, IN-RECTANGLE PDF VIEWER & CANVAS DOM
        ========================================================================= */
     function renderMarkdownAndMath(rawText) {
       const mathPlaceholders = [];
@@ -1644,14 +1978,23 @@
       applyCamera();
     }
 
+    function getNodePdfAttachments(node) {
+      return (node.attachments || [])
+        .map((att, idx) => ({ att, idx }))
+        .filter((item) => item.att.type === "application/pdf" || item.att.name.toLowerCase().endsWith(".pdf"));
+    }
+
     function renderNodes() {
       const layer = document.getElementById("nodes-layer");
       layer.innerHTML = "";
       const q = searchQuery.trim().toLowerCase();
 
       currentMap.nodes.forEach((node) => {
+        const pdfList = getNodePdfAttachments(node);
+        const hasExpandedPdf = pdfList.length > 0 && !node.collapsed;
+
         const card = document.createElement("div");
-        card.className = "node-card";
+        card.className = "node-card" + (hasExpandedPdf ? " has-pdf-expanded" : "");
         card.dataset.id = node.id;
         card.dataset.color = node.color || "blue";
         card.style.left = `${node.x}px`;
@@ -1671,6 +2014,7 @@
             <span class="node-title" title="${escapeHtml(node.title)}">${escapeHtml(node.title)}</span>
           </div>
           <div class="node-actions">
+            <button class="node-act-btn" title="Open / Attach PDF in Card" data-act="pdf">📄</button>
             <button class="node-act-btn" title="Edit Block" data-act="edit">✏️</button>
             <button class="node-act-btn" title="Add Child" data-act="child">+</button>
             <button class="node-act-btn" title="Full Reader" data-act="read">⤢</button>
@@ -1714,6 +2058,10 @@
             e.stopPropagation();
             const act = btn.dataset.act;
             selectNode(node.id);
+            if (act === "pdf") {
+              quickPdfTargetNodeId = node.id;
+              document.getElementById("quick-pdf-input").click();
+            }
             if (act === "edit") openBlockEditor(node.id);
             if (act === "child") addChildNode(node.id);
             if (act === "read") openBlockReader(node.id);
@@ -1747,22 +2095,49 @@
         card.appendChild(header);
         card.appendChild(body);
 
+        // In-Rectangle Interactive PDF Viewer (when node has PDF and is expanded)
+        if (hasExpandedPdf) {
+          node.pdfState = node.pdfState || { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" };
+          const activePdfEntry = pdfList[node.pdfState.activeIdx] || pdfList[0];
+          const pdfShell = buildInCardPdfViewer(node, activePdfEntry.att, activePdfEntry.idx);
+          card.appendChild(pdfShell);
+        }
+
+        // Attachments Strip
         if (node.attachments && node.attachments.length > 0) {
           const attWrap = document.createElement("div");
           attWrap.className = "node-attachments";
           node.attachments.forEach((att, idx) => {
+            const isPdf = att.type === "application/pdf" || att.name.toLowerCase().endsWith(".pdf");
             const chip = document.createElement("button");
             chip.className = "att-chip";
-            chip.textContent = `📎 ${att.name}`;
+            if (isPdf && hasExpandedPdf) {
+              const pdfListIdx = pdfList.findIndex((p) => p.idx === idx);
+              if (pdfListIdx === (node.pdfState?.activeIdx || 0)) {
+                chip.classList.add("active-pdf");
+              }
+            }
+            chip.textContent = `${isPdf ? "📄" : "📎"} ${att.name}`;
             chip.addEventListener("click", (e) => {
               e.stopPropagation();
-              previewAttachment(node.id, idx);
+              if (isPdf) {
+                const pdfListIdx = pdfList.findIndex((p) => p.idx === idx);
+                node.pdfState = node.pdfState || { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" };
+                node.pdfState.activeIdx = Math.max(0, pdfListIdx);
+                node.pdfState.page = 1;
+                node.collapsed = false;
+                saveMapToDB(currentMap);
+                renderAll();
+              } else {
+                previewAttachment(node.id, idx);
+              }
             });
             attWrap.appendChild(chip);
           });
           card.appendChild(attWrap);
         }
 
+        // Footer
         const footer = document.createElement("div");
         footer.className = "node-footer";
 
@@ -1793,7 +2168,11 @@
 
         const toggleBtn = document.createElement("button");
         toggleBtn.className = "expand-toggle";
-        toggleBtn.textContent = node.collapsed ? "Expand ⌄" : "Collapse ⌃";
+        toggleBtn.textContent = node.collapsed
+          ? pdfList.length > 0
+            ? `Open PDF & Text (${pdfList.length}) ⌄`
+            : "Expand ⌄"
+          : "Collapse ⌃";
         toggleBtn.addEventListener("click", async (e) => {
           e.stopPropagation();
           node.collapsed = !node.collapsed;
@@ -1805,8 +2184,10 @@
         footer.appendChild(toggleBtn);
         card.appendChild(footer);
 
+        // Drag & Drop Files onto Card (.pdf, .md, .txt, images)
         card.addEventListener("dragover", (e) => {
           e.preventDefault();
+          e.stopPropagation();
           card.classList.add("drag-over-file");
         });
         card.addEventListener("dragleave", () => {
@@ -1814,6 +2195,7 @@
         });
         card.addEventListener("drop", async (e) => {
           e.preventDefault();
+          e.stopPropagation();
           card.classList.remove("drag-over-file");
           if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
             await attachFilesToNode(node.id, e.dataTransfer.files);
@@ -1822,6 +2204,260 @@
 
         layer.appendChild(card);
       });
+
+      requestAnimationFrame(() => renderEdges());
+    }
+
+    function buildInCardPdfViewer(node, att, attIdx) {
+      const shell = document.createElement("div");
+      shell.className = "card-pdf-shell";
+      shell.addEventListener("pointerdown", (e) => e.stopPropagation());
+      shell.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
+
+      const state = node.pdfState || { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" };
+
+      const toolbar = document.createElement("div");
+      toolbar.className = "card-pdf-toolbar";
+      toolbar.innerHTML = `
+        <div class="card-pdf-controls">
+          <button class="pdf-mini-btn" data-pdf-act="prev">◀</button>
+          <span data-pdf-role="page-info">Page ${state.page}</span>
+          <button class="pdf-mini-btn" data-pdf-act="next">▶</button>
+        </div>
+        <div class="card-pdf-controls">
+          <button class="pdf-mini-btn" data-pdf-act="zoom-out">−</button>
+          <span data-pdf-role="zoom-info">${Math.round((state.scale || 1) * 100)}%</span>
+          <button class="pdf-mini-btn" data-pdf-act="zoom-in">+</button>
+          <button class="pdf-mini-btn" data-pdf-act="fit">Fit</button>
+          <button class="pdf-mini-btn" data-pdf-act="search-toggle" title="Search text in PDF">🔍</button>
+          <button class="pdf-mini-btn" data-pdf-act="fullscreen" title="Fullscreen PDF Reader">⛶</button>
+        </div>
+      `;
+
+      const searchBar = document.createElement("div");
+      searchBar.className = "card-pdf-search-bar";
+      searchBar.style.display = state.searchOpen ? "flex" : "none";
+      searchBar.innerHTML = `
+        <input type="text" placeholder="Search text inside PDF..." value="${escapeHtml(state.searchQuery || "")}" />
+        <button class="pdf-mini-btn" data-pdf-act="run-search">Find</button>
+      `;
+
+      const stage = document.createElement("div");
+      stage.className = "card-pdf-stage";
+      stage.innerHTML = `<div style="color:#cbd5e1;font-size:12px;padding:24px;">Loading PDF pages...</div>`;
+
+      const snippetBox = document.createElement("div");
+      snippetBox.className = "pdf-search-snippet";
+      snippetBox.style.display = "none";
+
+      shell.appendChild(toolbar);
+      shell.appendChild(searchBar);
+      shell.appendChild(stage);
+      shell.appendChild(snippetBox);
+
+      const rerenderPage = async (persist = false) => {
+        if (persist) await saveMapToDB(currentMap);
+        await renderPdfPageIntoStage(node, att, stage, toolbar, snippetBox);
+      };
+
+      toolbar.querySelectorAll("[data-pdf-act]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          const act = btn.dataset.pdfAct;
+          if (act === "prev" && state.page > 1) {
+            state.page--;
+            await rerenderPage(true);
+          } else if (act === "next") {
+            const total = Number(stage.dataset.totalPages || 1);
+            if (state.page < total) {
+              state.page++;
+              await rerenderPage(true);
+            }
+          } else if (act === "zoom-out") {
+            state.scale = Math.max(0.5, Number(((state.scale || 1) - 0.15).toFixed(2)));
+            await rerenderPage(true);
+          } else if (act === "zoom-in") {
+            state.scale = Math.min(2.4, Number(((state.scale || 1) + 0.15).toFixed(2)));
+            await rerenderPage(true);
+          } else if (act === "fit") {
+            state.scale = 1.0;
+            await rerenderPage(true);
+          } else if (act === "search-toggle") {
+            state.searchOpen = !state.searchOpen;
+            searchBar.style.display = state.searchOpen ? "flex" : "none";
+          } else if (act === "fullscreen") {
+            openFullscreenPdfModal(node, att, attIdx);
+          }
+        });
+      });
+
+      const searchInput = searchBar.querySelector("input");
+      const runSearch = async () => {
+        const query = searchInput.value.trim();
+        state.searchQuery = query;
+        await searchInsidePdf(node, att, query, snippetBox, rerenderPage);
+      };
+      searchBar.querySelector("[data-pdf-act='run-search']").addEventListener("click", runSearch);
+      searchInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") runSearch();
+      });
+
+      // Kick off initial render
+      setTimeout(() => renderPdfPageIntoStage(node, att, stage, toolbar, snippetBox), 0);
+      return shell;
+    }
+
+    async function getLoadedPdfDocument(att) {
+      const cacheKey = att.blobId || att.name + "_" + (att.dataUrl?.length || 0);
+      if (pdfDocCache.has(cacheKey)) return pdfDocCache.get(cacheKey);
+
+      let dataUrl = att.dataUrl;
+      if (!dataUrl && att.blobId) {
+        dataUrl = await getBlobFromDB(`${getCurrentAccountKey()}::${att.blobId}`);
+        if (dataUrl) att.dataUrl = dataUrl;
+      }
+      if (!dataUrl) throw new Error("PDF data not found");
+
+      const base64 = dataUrl.split(",")[1];
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+
+      const loadingTask = pdfjsLib.getDocument({ data: bytes });
+      const pdfDoc = await loadingTask.promise;
+      pdfDocCache.set(cacheKey, pdfDoc);
+      return pdfDoc;
+    }
+
+    async function renderPdfPageIntoStage(node, att, stage, toolbar, snippetBox) {
+      if (!window.pdfjsLib) {
+        stage.innerHTML = `<div style="color:#fca5a5;padding:16px;font-size:12px;">PDF.js library unavailable offline.</div>`;
+        return;
+      }
+      try {
+        const pdfDoc = await getLoadedPdfDocument(att);
+        const totalPages = pdfDoc.numPages;
+        stage.dataset.totalPages = String(totalPages);
+
+        const state = node.pdfState || { page: 1, scale: 1.0 };
+        state.page = Math.min(Math.max(1, state.page || 1), totalPages);
+
+        const pageInfo = toolbar.querySelector("[data-pdf-role='page-info']");
+        const zoomInfo = toolbar.querySelector("[data-pdf-role='zoom-info']");
+        if (pageInfo) pageInfo.textContent = `Page ${state.page} / ${totalPages}`;
+        if (zoomInfo) zoomInfo.textContent = `${Math.round((state.scale || 1) * 100)}%`;
+
+        const page = await pdfDoc.getPage(state.page);
+        const unscaledVp = page.getViewport({ scale: 1 });
+        const containerWidth = Math.max(280, (stage.clientWidth || 410) - 20);
+        const baseScale = containerWidth / unscaledVp.width;
+        const effectiveScale = baseScale * (state.scale || 1.0);
+        const viewport = page.getViewport({ scale: effectiveScale });
+
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const wrap = document.createElement("div");
+        wrap.className = "pdf-canvas-wrap";
+        wrap.style.width = `${Math.floor(viewport.width)}px`;
+        wrap.style.height = `${Math.floor(viewport.height)}px`;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.floor(viewport.width * dpr);
+        canvas.height = Math.floor(viewport.height * dpr);
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+        const ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        // Render selectable text layer
+        const textLayerDiv = document.createElement("div");
+        textLayerDiv.className = "pdf-text-layer";
+        const textContent = await page.getTextContent();
+        if (pdfjsLib.renderTextLayer) {
+          pdfjsLib.renderTextLayer({
+            textContentSource: textContent,
+            container: textLayerDiv,
+            viewport,
+            textDivs: []
+          });
+        }
+
+        wrap.appendChild(canvas);
+        wrap.appendChild(textLayerDiv);
+        stage.innerHTML = "";
+        stage.appendChild(wrap);
+        renderEdges();
+      } catch (err) {
+        stage.innerHTML = `<div style="color:#fca5a5;padding:16px;font-size:12px;">PDF render error: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function searchInsidePdf(node, att, query, snippetBox, rerenderPage) {
+      if (!query) {
+        snippetBox.style.display = "none";
+        return;
+      }
+      try {
+        const pdfDoc = await getLoadedPdfDocument(att);
+        const qLower = query.toLowerCase();
+        const matches = [];
+
+        for (let p = 1; p <= pdfDoc.numPages; p++) {
+          const page = await pdfDoc.getPage(p);
+          const tc = await page.getTextContent();
+          const fullText = tc.items.map((it) => it.str).join(" ");
+          const idx = fullText.toLowerCase().indexOf(qLower);
+          if (idx >= 0) {
+            const start = Math.max(0, idx - 35);
+            const end = Math.min(fullText.length, idx + query.length + 55);
+            matches.push({ page: p, excerpt: fullText.slice(start, end) });
+          }
+        }
+
+        snippetBox.style.display = "block";
+        if (matches.length === 0) {
+          snippetBox.innerHTML = `No matches for <strong>"${escapeHtml(query)}"</strong>.`;
+          return;
+        }
+
+        snippetBox.innerHTML = matches
+          .map(
+            (m) =>
+              `<div style="margin-bottom:4px;cursor:pointer;" data-jump-page="${m.page}"><strong>Page ${m.page}:</strong> …${escapeHtml(m.excerpt)}…</div>`
+          )
+          .join("");
+
+        snippetBox.querySelectorAll("[data-jump-page]").forEach((el) => {
+          el.addEventListener("click", async () => {
+            node.pdfState.page = Number(el.dataset.jumpPage);
+            await rerenderPage(true);
+          });
+        });
+
+        // Automatically jump to first matching page
+        node.pdfState.page = matches[0].page;
+        await rerenderPage(true);
+      } catch (e) {
+        snippetBox.style.display = "block";
+        snippetBox.textContent = "Search error: " + e.message;
+      }
+    }
+
+    function openFullscreenPdfModal(node, att, attIdx) {
+      document.getElementById("reader-title").textContent = `📄 ${att.name}`;
+      const body = document.getElementById("reader-body");
+      body.innerHTML = "";
+      const viewer = buildInCardPdfViewer(node, att, attIdx);
+      viewer.style.margin = "0";
+      const stage = viewer.querySelector(".card-pdf-stage");
+      if (stage) stage.style.maxHeight = "66dvh";
+      body.appendChild(viewer);
+      document.getElementById("reader-edit-btn").onclick = () => {
+        closeModal("modal-reader");
+        openBlockEditor(node.id);
+      };
+      openModal("modal-reader");
     }
 
     function renderEdges() {
@@ -1835,7 +2471,7 @@
           nodeMap.set(id, {
             x: n.x,
             y: n.y,
-            w: el.offsetWidth || 320,
+            w: el.offsetWidth || 330,
             h: el.offsetHeight || 160
           });
         }
@@ -1914,11 +2550,12 @@
         id: newId,
         title: `Sub-Concept ${currentMap.nodes.length + 1}`,
         color: parent ? parent.color : "blue",
-        x: parent ? parent.x + 390 : 120,
+        x: parent ? parent.x + 400 : 120,
         y: parent ? parent.y + siblings.length * 190 : 160,
         collapsed: false,
         content: "Write Markdown notes or LaTeX equations like $E = mc^2$ here.",
-        attachments: []
+        attachments: [],
+        pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
       };
       currentMap.nodes.push(newNode);
       if (parent) {
@@ -1938,7 +2575,7 @@
     async function addFreeNode() {
       pushHistory();
       const newId = "n-" + Date.now().toString(36);
-      const centerX = Math.round(((window.innerWidth / 2 - cam.x) / cam.scale - 160) / 10) * 10;
+      const centerX = Math.round(((window.innerWidth / 2 - cam.x) / cam.scale - 165) / 10) * 10;
       const centerY = Math.round(((window.innerHeight / 2 - cam.y) / cam.scale - 80) / 10) * 10;
       currentMap.nodes.push({
         id: newId,
@@ -1948,7 +2585,8 @@
         y: Math.max(110, centerY),
         collapsed: false,
         content: "Independent research note or theorem block.",
-        attachments: []
+        attachments: [],
+        pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
       });
       selectedNodeId = newId;
       await saveMapToDB(currentMap);
@@ -2024,7 +2662,7 @@
       );
       if (match) {
         selectNode(match.id);
-        cam.x = window.innerWidth / 2 - (match.x + 160) * cam.scale;
+        cam.x = window.innerWidth / 2 - (match.x + 165) * cam.scale;
         cam.y = window.innerHeight / 2 - (match.y + 80) * cam.scale;
         applyCamera();
       }
@@ -2053,14 +2691,14 @@
           visited.add(node.id);
           const kids = childrenOf(node.id).filter((k) => !visited.has(k.id));
           if (kids.length === 0) {
-            node.x = 80 + depth * 390;
+            node.x = 80 + depth * 410;
             node.y = rowY;
-            rowY += 210;
+            rowY += 220;
           } else {
             const startY = rowY;
             kids.forEach((k) => placeH(k, depth + 1));
-            const endY = rowY - 210;
-            node.x = 80 + depth * 390;
+            const endY = rowY - 220;
+            node.x = 80 + depth * 410;
             node.y = Math.round((startY + endY) / 2);
           }
         }
@@ -2069,7 +2707,7 @@
           if (!visited.has(n.id)) {
             n.x = 80;
             n.y = rowY;
-            rowY += 210;
+            rowY += 220;
           }
         });
       } else if (mode === "vertical") {
@@ -2079,23 +2717,23 @@
           const kids = childrenOf(node.id).filter((k) => !visited.has(k.id));
           if (kids.length === 0) {
             node.x = colX;
-            node.y = 120 + depth * 250;
-            colX += 360;
+            node.y = 120 + depth * 260;
+            colX += 380;
           } else {
             const startX = colX;
             kids.forEach((k) => placeV(k, depth + 1));
-            const endX = colX - 360;
+            const endX = colX - 380;
             node.x = Math.round((startX + endX) / 2);
-            node.y = 120 + depth * 250;
+            node.y = 120 + depth * 260;
           }
         }
         placeV(root, 0);
       } else if (mode === "radial") {
-        root.x = 520;
-        root.y = 380;
+        root.x = 540;
+        root.y = 390;
         visited.add(root.id);
         const others = currentMap.nodes.filter((n) => n.id !== root.id);
-        const radius = 430;
+        const radius = 450;
         others.forEach((n, i) => {
           const angle = (2 * Math.PI * i) / Math.max(1, others.length);
           n.x = Math.round(root.x + radius * Math.cos(angle));
@@ -2125,8 +2763,8 @@
       currentMap.nodes.forEach((n) => {
         minX = Math.min(minX, n.x);
         minY = Math.min(minY, n.y);
-        maxX = Math.max(maxX, n.x + 330);
-        maxY = Math.max(maxY, n.y + 220);
+        maxX = Math.max(maxX, n.x + 350);
+        maxY = Math.max(maxY, n.y + 230);
       });
       const pad = 70;
       const bw = Math.max(360, maxX - minX + pad * 2);
@@ -2208,7 +2846,17 @@
       const node = currentMap.nodes.find((n) => n.id === nodeId);
       if (!node) return;
       document.getElementById("reader-title").textContent = node.title;
-      document.getElementById("reader-body").innerHTML = renderMarkdownAndMath(node.content);
+      const body = document.getElementById("reader-body");
+      body.innerHTML = renderMarkdownAndMath(node.content);
+
+      const pdfList = getNodePdfAttachments(node);
+      if (pdfList.length > 0) {
+        const activePdf = pdfList[node.pdfState?.activeIdx || 0] || pdfList[0];
+        const viewer = buildInCardPdfViewer(node, activePdf.att, activePdf.idx);
+        viewer.style.margin = "14px 0 0 0";
+        body.appendChild(viewer);
+      }
+
       document.getElementById("reader-edit-btn").onclick = () => {
         closeModal("modal-reader");
         openBlockEditor(nodeId);
@@ -2229,6 +2877,13 @@
       }
     }
 
+    async function handleQuickCardPdfAttach(e) {
+      if (e.target.files && e.target.files.length > 0 && quickPdfTargetNodeId) {
+        await attachFilesToNode(quickPdfTargetNodeId, e.target.files);
+        e.target.value = "";
+      }
+    }
+
     async function attachFilesToNode(nodeId, fileList) {
       const node = currentMap.nodes.find((n) => n.id === nodeId);
       if (!node) return;
@@ -2236,13 +2891,29 @@
       node.attachments = node.attachments || [];
 
       for (const file of fileList) {
-        const dataUrl = await readFileAsDataURL(file);
-        node.attachments.push({
-          name: file.name,
-          type: file.type || "application/octet-stream",
-          dataUrl
-        });
+        const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+        const isText = file.name.toLowerCase().endsWith(".md") || file.name.toLowerCase().endsWith(".txt");
+
+        if (isText) {
+          const txt = await file.text();
+          node.content += `\n\n---\n### ${file.name}\n${txt}`;
+        } else {
+          const dataUrl = await readFileAsDataURL(file);
+          const blobId = `blob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+          node.attachments.push({
+            blobId,
+            name: file.name,
+            type: isPdf ? "application/pdf" : file.type || "application/octet-stream",
+            dataUrl
+          });
+          if (isPdf) {
+            const pdfCount = getNodePdfAttachments(node).length;
+            node.pdfState = { activeIdx: pdfCount - 1, page: 1, scale: 1.0, searchQuery: "" };
+            node.collapsed = false;
+          }
+        }
       }
+
       await saveMapToDB(currentMap);
       renderAll();
       showToast(`Attached ${fileList.length} file(s)`);
@@ -2267,7 +2938,8 @@
       if (att.type.startsWith("image/")) {
         body.innerHTML = `<img src="${att.dataUrl}" style="max-width:100%; border-radius:10px;" />`;
       } else if (att.type === "application/pdf") {
-        body.innerHTML = `<iframe src="${att.dataUrl}" style="width:100%; height:60dvh; border:none; border-radius:10px;"></iframe>`;
+        openFullscreenPdfModal(node, att, idx);
+        return;
       } else {
         body.innerHTML = `<p>File ready to download: <strong>${escapeHtml(att.name)}</strong></p><a class="btn btn-blue" href="${att.dataUrl}" download="${escapeHtml(att.name)}">⬇ Download File</a>`;
       }
@@ -2275,12 +2947,11 @@
     }
 
     /* =========================================================================
-       7. VAULT MODAL & TWO-WAY CLOUD PULL / CREATE / DELETE
+       7. VAULT MODAL & TWO-WAY CLOUD PULL / CREATE / DELETE (PER ACCOUNT)
        ========================================================================= */
     async function openVaultModal() {
       renderVaultList();
       openModal("modal-vault");
-      // Automatically pull new/updated maps from Google Drive whenever Vault opens
       if (getActiveAccount()) {
         await fullVaultSyncWithDrive(false);
         renderVaultList();
@@ -2302,11 +2973,17 @@
     function renderVaultList() {
       const list = document.getElementById("vault-maps-list");
       const statusEl = document.getElementById("vault-cloud-status");
+      const titleEl = document.getElementById("vault-modal-title");
       const acc = getActiveAccount();
+      const ns = getCurrentAccountKey();
+
+      if (titleEl) {
+        titleEl.textContent = acc ? `📁 Vault (${acc.email})` : "📁 Local Vault";
+      }
       if (statusEl) {
         statusEl.textContent = acc
-          ? `Cloud Vault: ${acc.email} (${maps.length} maps)`
-          : `Local IndexedDB only (${maps.length} maps)`;
+          ? `Isolated Cloud Vault: ${acc.email} (${maps.length} maps)`
+          : `Local Workspace (${maps.length} maps)`;
       }
 
       const sortedMaps = [...maps].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -2316,10 +2993,11 @@
         row.className = "menu-item";
         if (currentMap && m.id === currentMap.id) row.style.borderColor = "#2563eb";
         const dStr = new Date(m.updatedAt || Date.now()).toLocaleDateString();
+        const pdfCount = (m.nodes || []).reduce((sum, n) => sum + getNodePdfAttachments(n).length, 0);
         row.innerHTML = `
           <div style="flex:1; min-width:0;" onclick="switchMap('${m.id}')">
             <div class="menu-item-title">${escapeHtml(m.title)} ${currentMap && m.id === currentMap.id ? "• Active" : ""}</div>
-            <div class="menu-item-sub">${m.nodes.length} blocks • Updated ${dStr}</div>
+            <div class="menu-item-sub">${m.nodes.length} blocks${pdfCount ? ` • ${pdfCount} PDF` : ""} • Updated ${dStr}</div>
           </div>
           ${sortedMaps.length > 1 ? `<button class="btn" onclick="event.stopPropagation(); removeMap('${m.id}')">🗑️</button>` : ""}
         `;
@@ -2343,8 +3021,10 @@
       const input = document.getElementById("new-map-title");
       const title = input.value.trim() || `Research Map ${maps.length + 1}`;
       input.value = "";
+      const accountKey = getCurrentAccountKey();
       const newMap = {
         id: "map-" + Date.now().toString(36),
+        accountKey,
         title,
         updatedAt: Date.now(),
         nodes: [
@@ -2356,12 +3036,12 @@
             y: 220,
             collapsed: false,
             content: "Central thesis or research question. Use **+ Child** to branch concepts.",
-            attachments: []
+            attachments: [],
+            pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
           }
         ],
         edges: []
       };
-      // Save locally without debounced single-map sync; immediately upload full vault + manifest
       await saveMapToDB(newMap, false);
       await switchMap(newMap.id);
       showToast(`Created "${title}"`);
@@ -2372,7 +3052,8 @@
     }
 
     async function removeMap(mapId) {
-      await deleteMapFromDB(mapId);
+      const accountKey = getCurrentAccountKey();
+      await deleteMapFromDB(mapId, accountKey);
       if (currentMap && currentMap.id === mapId && maps[0]) {
         await switchMap(maps[0].id);
       }
@@ -2401,7 +3082,7 @@
         row.onclick = () => {
           selectNode(node.id);
           closeModal("modal-outliner");
-          cam.x = window.innerWidth / 2 - (node.x + 160) * cam.scale;
+          cam.x = window.innerWidth / 2 - (node.x + 165) * cam.scale;
           cam.y = window.innerHeight / 2 - (node.y + 80) * cam.scale;
           applyCamera();
         };
@@ -2419,10 +3100,10 @@
     }
 
     /* =========================================================================
-       8. TWO-WAY GOOGLE DRIVE VAULT SYNC (PULL + PUSH + VAULT-INDEX.JSON)
+       8. PER-ACCOUNT GOOGLE DRIVE VAULT SYNC (STRICT NAMESPACE ISOLATION)
        ========================================================================= */
     function getActiveAccount() {
-      return driveAccounts.find((a) => a.email === activeDriveEmail) || driveAccounts[0] || null;
+      return driveAccounts.find((a) => a.email === activeDriveEmail) || null;
     }
 
     function updateDriveStatusUI(state, msg) {
@@ -2477,17 +3158,23 @@
 
     function renderDriveAccounts() {
       const container = document.getElementById("drive-accounts-section");
-      if (driveAccounts.length === 0) {
-        container.innerHTML = `<div style="font-size:12.5px; color:var(--text-muted); padding:8px 0;">No Google account connected yet.</div>`;
-        return;
-      }
-      container.innerHTML = driveAccounts
+      const localCard = `
+        <div class="account-card ${!activeDriveEmail ? "active" : ""}">
+          <div style="min-width:0; flex:1;">
+            <div style="font-weight:700; font-size:13px;">Offline Local Workspace (local)</div>
+            <div style="font-size:11px; color:var(--text-muted);">${!activeDriveEmail ? "Active Local Vault" : "Isolated device-only vault"}</div>
+          </div>
+          ${activeDriveEmail ? `<button class="btn" onclick="switchDriveAccount('')">Switch</button>` : ""}
+        </div>
+      `;
+
+      const accountCards = driveAccounts
         .map(
           (acc) => `
           <div class="account-card ${acc.email === activeDriveEmail ? "active" : ""}">
             <div style="min-width:0; flex:1;">
               <div style="font-weight:700; font-size:13px; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(acc.email)}</div>
-              <div style="font-size:11px; color:var(--text-muted);">${acc.email === activeDriveEmail ? "Active Sync Vault" : "Connected"}</div>
+              <div style="font-size:11px; color:var(--text-muted);">${acc.email === activeDriveEmail ? "Active Isolated Cloud Vault" : "Connected Account"}</div>
             </div>
             <div style="display:flex; gap:6px;">
               ${acc.email !== activeDriveEmail ? `<button class="btn" onclick="switchDriveAccount('${acc.email}')">Use</button>` : ""}
@@ -2497,26 +3184,44 @@
         `
         )
         .join("");
+
+      container.innerHTML = localCard + accountCards;
     }
 
-    function switchDriveAccount(email) {
+    async function switchDriveAccount(email) {
       activeDriveEmail = email;
-      cachedVaultFolderId = null;
       localStorage.setItem("rectmap_active_drive_email", email);
       renderDriveAccounts();
-      fullVaultSyncWithDrive(true);
+      await switchActiveNamespace(getCurrentAccountKey());
+      renderVaultList();
+
+      if (email) {
+        const acc = getActiveAccount();
+        if (acc && Date.now() < acc.expiresAt - 60000) {
+          await fullVaultSyncWithDrive(true);
+          renderVaultList();
+        } else {
+          updateDriveStatusUI(
+            "error",
+            `Switched to <strong>${escapeHtml(email)}</strong> — tap <strong>+ Sign in with Google</strong> to refresh token.`
+          );
+        }
+      } else {
+        updateDriveStatusUI("offline", "Switched to isolated <strong>local</strong> workspace.");
+      }
     }
 
-    function signOutDriveAccount(email) {
+    async function signOutDriveAccount(email) {
       driveAccounts = driveAccounts.filter((a) => a.email !== email);
+      folderIdByAccount.delete(email.toLowerCase());
       localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
       if (activeDriveEmail === email) {
         activeDriveEmail = driveAccounts[0]?.email || "";
-        cachedVaultFolderId = null;
         localStorage.setItem("rectmap_active_drive_email", activeDriveEmail);
+        await switchActiveNamespace(getCurrentAccountKey());
       }
       renderDriveAccounts();
-      updateDriveStatusUI(driveAccounts.length ? "connected" : "offline", "Signed out.");
+      updateDriveStatusUI(activeDriveEmail ? "connected" : "offline", `Signed out of ${escapeHtml(email)}.`);
     }
 
     function signInWithGoogle(interactive = true) {
@@ -2525,12 +3230,10 @@
         return;
       }
       const clientId = getClientId();
-      const existingAcc = getActiveAccount();
 
       tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: clientId,
         scope: DRIVE_SCOPE,
-        hint: existingAcc ? existingAcc.email : undefined,
         callback: async (resp) => {
           if (resp.error) {
             updateDriveStatusUI("error", `Auth error: ${resp.error}`);
@@ -2544,20 +3247,22 @@
               headers: { Authorization: `Bearer ${accessToken}` }
             });
             const uData = await uRes.json();
-            const email = uData.email || existingAcc?.email || "google-user@gmail.com";
+            const email = (uData.email || "google-user@gmail.com").toLowerCase();
 
-            const existingIdx = driveAccounts.findIndex((a) => a.email === email);
+            const existingIdx = driveAccounts.findIndex((a) => a.email.toLowerCase() === email);
             const record = { email, accessToken, expiresAt };
             if (existingIdx >= 0) driveAccounts[existingIdx] = record;
             else driveAccounts.push(record);
 
             activeDriveEmail = email;
-            cachedVaultFolderId = null;
+            folderIdByAccount.delete(email);
             localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
             localStorage.setItem("rectmap_active_drive_email", email);
 
+            // Switch immediately to this email's isolated namespace before syncing
+            await switchActiveNamespace(email);
             renderDriveAccounts();
-            updateDriveStatusUI("connected", `Connected as <strong>${escapeHtml(email)}</strong>. Syncing full vault...`);
+            updateDriveStatusUI("connected", `Connected to isolated vault for <strong>${escapeHtml(email)}</strong>...`);
             await fullVaultSyncWithDrive(true);
             renderVaultList();
           } catch (err) {
@@ -2566,7 +3271,7 @@
         }
       });
 
-      tokenClient.requestAccessToken({ prompt: interactive ? "consent" : "" });
+      tokenClient.requestAccessToken({ prompt: interactive ? "select_account consent" : "" });
     }
 
     function scheduleDriveSync(mapObj = currentMap) {
@@ -2576,25 +3281,27 @@
       }, 1500);
     }
 
-    async function ensureDriveFolder(token) {
-      if (cachedVaultFolderId) return cachedVaultFolderId;
+    async function ensureDriveFolder(acc) {
+      const key = acc.email.toLowerCase();
+      if (folderIdByAccount.has(key)) return folderIdByAccount.get(key);
+
       const q = encodeURIComponent(
         `name='${VAULT_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
       );
       const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${acc.accessToken}` }
       });
       if (res.status === 401) throw new Error("TOKEN_EXPIRED");
       const data = await res.json();
       if (data.files && data.files.length > 0) {
-        cachedVaultFolderId = data.files[0].id;
-        return cachedVaultFolderId;
+        folderIdByAccount.set(key, data.files[0].id);
+        return data.files[0].id;
       }
 
       const createRes = await fetch("https://www.googleapis.com/drive/v3/files", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${acc.accessToken}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
@@ -2603,8 +3310,8 @@
         })
       });
       const created = await createRes.json();
-      cachedVaultFolderId = created.id;
-      return cachedVaultFolderId;
+      folderIdByAccount.set(key, created.id);
+      return created.id;
     }
 
     async function listDriveVaultFiles(token, folderId) {
@@ -2649,45 +3356,51 @@
       return await upRes.json();
     }
 
-    async function writeVaultIndexManifest(token, folderId, existingFilesList = null) {
-      const filesList = existingFilesList || (await listDriveVaultFiles(token, folderId));
+    async function writeVaultIndexManifest(acc, folderId, existingFilesList = null) {
+      const accountKey = acc.email.toLowerCase();
+      const filesList = existingFilesList || (await listDriveVaultFiles(acc.accessToken, folderId));
       const indexFile = filesList.find((f) => f.name === VAULT_INDEX_FILE);
+      const delSet = getDeletedIdsSet(accountKey);
+      const accountMaps = await loadMapsForAccount(accountKey);
+
       const manifest = {
         version: "2.0.3",
+        accountEmail: accountKey,
         updatedAt: Date.now(),
-        deletedIds: [...deletedMapIds],
-        maps: maps.map((m) => ({
+        deletedIds: [...delSet],
+        maps: accountMaps.map((m) => ({
           id: m.id,
           title: m.title,
           updatedAt: m.updatedAt || Date.now(),
           nodeCount: m.nodes.length
         }))
       };
-      await upsertJsonFileInDrive(token, folderId, VAULT_INDEX_FILE, manifest, indexFile?.id || null);
+      await upsertJsonFileInDrive(acc.accessToken, folderId, VAULT_INDEX_FILE, manifest, indexFile?.id || null);
     }
 
-    // Immediate upload of a single map (created or edited) + vault-index.json manifest
     async function uploadSingleMapAndManifest(mapObj) {
       const acc = getActiveAccount();
       if (!acc || !mapObj) return;
+      if ((mapObj.accountKey || "local") !== acc.email.toLowerCase()) return;
+
       if (Date.now() > acc.expiresAt - 60000) {
         updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh.");
         return;
       }
 
-      updateDriveStatusUI("syncing", `Uploading <strong>${escapeHtml(mapObj.title)}</strong> to Drive...`);
+      updateDriveStatusUI("syncing", `Uploading <strong>${escapeHtml(mapObj.title)}</strong> to ${escapeHtml(acc.email)}...`);
       try {
-        const folderId = await ensureDriveFolder(acc.accessToken);
+        const folderId = await ensureDriveFolder(acc);
         const filesList = await listDriveVaultFiles(acc.accessToken, folderId);
         const fileName = `${mapObj.id}.json`;
         const existing = filesList.find((f) => f.name === fileName);
 
         await upsertJsonFileInDrive(acc.accessToken, folderId, fileName, mapObj, existing?.id || null);
-        await writeVaultIndexManifest(acc.accessToken, folderId, filesList);
+        await writeVaultIndexManifest(acc, folderId, filesList);
 
         updateDriveStatusUI(
           "connected",
-          `Synced <strong>${escapeHtml(mapObj.title)}</strong> &amp; vault index at ${new Date().toLocaleTimeString()}`
+          `Synced <strong>${escapeHtml(mapObj.title)}</strong> (${escapeHtml(acc.email)}) at ${new Date().toLocaleTimeString()}`
         );
       } catch (err) {
         if (err.message === "TOKEN_EXPIRED") {
@@ -2702,7 +3415,7 @@
       const acc = getActiveAccount();
       if (!acc || Date.now() > acc.expiresAt - 60000) return;
       try {
-        const folderId = await ensureDriveFolder(acc.accessToken);
+        const folderId = await ensureDriveFolder(acc);
         const filesList = await listDriveVaultFiles(acc.accessToken, folderId);
         const targetFile = filesList.find((f) => f.name === `${mapId}.json`);
         if (targetFile) {
@@ -2711,17 +3424,16 @@
             headers: { Authorization: `Bearer ${acc.accessToken}` }
           });
         }
-        await writeVaultIndexManifest(acc.accessToken, folderId, filesList);
+        await writeVaultIndexManifest(acc, folderId, filesList);
       } catch (e) {
         console.warn("Could not delete remote map:", e);
       }
     }
 
-    // Full Two-Way Vault Sync: Pulls all new/newer map-*.json from RectMap_Vault AND pushes newer local maps
     async function fullVaultSyncWithDrive(showFeedbackToast = false) {
       const acc = getActiveAccount();
-      if (!acc) return;
-      if (isSyncingNow) return;
+      if (!acc || isSyncingNow) return;
+      const accountKey = acc.email.toLowerCase();
 
       if (Date.now() > acc.expiresAt - 60000) {
         updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh.");
@@ -2729,13 +3441,13 @@
       }
 
       isSyncingNow = true;
-      updateDriveStatusUI("syncing", "Pulling &amp; merging maps from <code>RectMap_Vault</code>...");
+      updateDriveStatusUI("syncing", `Syncing isolated vault for <strong>${escapeHtml(accountKey)}</strong>...`);
 
       try {
-        const folderId = await ensureDriveFolder(acc.accessToken);
+        const folderId = await ensureDriveFolder(acc);
         const filesList = await listDriveVaultFiles(acc.accessToken, folderId);
+        const delSet = getDeletedIdsSet(accountKey);
 
-        // 1. Check vault-index.json for any deleted map IDs propagated from another device
         const indexFile = filesList.find((f) => f.name === VAULT_INDEX_FILE);
         if (indexFile) {
           const idxRes = await fetch(`https://www.googleapis.com/drive/v3/files/${indexFile.id}?alt=media`, {
@@ -2744,20 +3456,19 @@
           if (idxRes.ok) {
             const manifest = await idxRes.json();
             if (Array.isArray(manifest.deletedIds)) {
-              manifest.deletedIds.forEach((delId) => deletedMapIds.add(delId));
-              localStorage.setItem("rectmap_deleted_map_ids", JSON.stringify([...deletedMapIds]));
+              manifest.deletedIds.forEach((delId) => delSet.add(delId));
+              saveDeletedIdsSet(delSet, accountKey);
             }
           }
         }
 
-        // 2. Pull every map-*.json file in RectMap_Vault
         const cloudMapFiles = filesList.filter((f) => f.name.startsWith("map-") && f.name.endsWith(".json"));
         const cloudMapById = new Map();
         let pulledCount = 0;
 
         for (const fileMeta of cloudMapFiles) {
           const mapId = fileMeta.name.replace(/\.json$/, "");
-          if (deletedMapIds.has(mapId)) continue;
+          if (delSet.has(mapId)) continue;
 
           const mRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileMeta.id}?alt=media`, {
             headers: { Authorization: `Bearer ${acc.accessToken}` }
@@ -2766,6 +3477,7 @@
           const remoteMap = await mRes.json();
           if (!remoteMap || !remoteMap.id || !Array.isArray(remoteMap.nodes)) continue;
 
+          remoteMap.accountKey = accountKey;
           cloudMapById.set(remoteMap.id, { fileId: fileMeta.id, data: remoteMap });
 
           const localMap = maps.find((m) => m.id === remoteMap.id);
@@ -2778,10 +3490,23 @@
           }
         }
 
-        // 3. Push any local maps that are new or newer than Google Drive
+        // Remove starter placeholder map if real cloud maps were pulled and starter was untouched
+        if (pulledCount > 0 && maps.length > 1) {
+          const welcomeIdx = maps.findIndex((m) => m.id.startsWith("map-welcome-"));
+          if (welcomeIdx >= 0 && maps[welcomeIdx].nodes.length === 1) {
+            const welcomeId = maps[welcomeIdx].id;
+            await deleteMapFromDB(welcomeId, accountKey);
+            if (currentMap && currentMap.id === welcomeId) {
+              currentMap = maps[0];
+              selectedNodeId = currentMap.nodes[0]?.id || null;
+            }
+          }
+        }
+
         let pushedCount = 0;
         for (const localMap of maps) {
-          if (deletedMapIds.has(localMap.id)) continue;
+          if (delSet.has(localMap.id)) continue;
+          localMap.accountKey = accountKey;
           const remoteEntry = cloudMapById.get(localMap.id);
           if (!remoteEntry || (localMap.updatedAt || 0) > (remoteEntry.data.updatedAt || 0) + 1000) {
             await upsertJsonFileInDrive(
@@ -2795,16 +3520,15 @@
           }
         }
 
-        // 4. Update vault-index.json manifest if anything changed
         if (pulledCount > 0 || pushedCount > 0 || !indexFile) {
-          await writeVaultIndexManifest(acc.accessToken, folderId, filesList);
+          await writeVaultIndexManifest(acc, folderId, filesList);
         }
 
         renderAll();
-        const summary = `Synced ${maps.length} maps (${pulledCount} pulled, ${pushedCount} uploaded) at ${new Date().toLocaleTimeString()}`;
+        const summary = `Synced ${maps.length} maps for <strong>${escapeHtml(accountKey)}</strong> (${pulledCount} pulled, ${pushedCount} uploaded) at ${new Date().toLocaleTimeString()}`;
         updateDriveStatusUI("connected", summary);
         if (showFeedbackToast) {
-          showToast(pulledCount > 0 ? `Pulled ${pulledCount} map(s) from Drive` : `All ${maps.length} maps up to date`);
+          showToast(pulledCount > 0 ? `Pulled ${pulledCount} map(s) from Drive` : `Vault up to date (${maps.length} maps)`);
         }
       } catch (err) {
         if (err.message === "TOKEN_EXPIRED") {
@@ -2818,7 +3542,428 @@
     }
 
     /* =========================================================================
-       9. EXPORT / IMPORT (JSON, MARKDOWN, SVG, STANDALONE HTML, PDF)
+       9. UNIVERSAL ROUND-TRIP IMPORT ENGINE (.json, .md, .txt, .opml, .mm, .html, .pdf, images)
+       ========================================================================= */
+    function openImportModal() {
+      setImportMode(importMode);
+      openModal("modal-import");
+    }
+
+    function setImportMode(mode) {
+      importMode = mode;
+      document.getElementById("import-mode-new").classList.toggle("active", mode === "new");
+      document.getElementById("import-mode-attach").classList.toggle("active", mode === "attach");
+    }
+
+    function triggerUniversalImport(acceptFilter) {
+      const input = document.getElementById("universal-import-input");
+      input.accept = acceptFilter || "";
+      input.click();
+    }
+
+    async function handleUniversalImportFiles(e) {
+      const files = e.target.files;
+      if (!files || files.length === 0) return;
+      closeModal("modal-import");
+
+      for (const file of files) {
+        await processImportedFile(file, importMode);
+      }
+      e.target.value = "";
+    }
+
+    async function processImportedFile(file, mode = "new") {
+      const name = file.name || "Imported File";
+      const lower = name.toLowerCase();
+
+      try {
+        // 1. RectMap JSON Backup
+        if (lower.endsWith(".json") || file.type === "application/json") {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const importedMap = normalizeImportedJsonMap(parsed, name.replace(/\.json$/i, ""));
+          await applyImportedMapStructure(importedMap, mode);
+          return;
+        }
+
+        // 2. Round-Trip Self-Contained HTML Snapshot
+        if (lower.endsWith(".html") || lower.endsWith(".htm") || file.type === "text/html") {
+          const text = await file.text();
+          const doc = new DOMParser().parseFromString(text, "text/html");
+          const stateScript = doc.getElementById("rectmap-state");
+          if (stateScript && stateScript.textContent) {
+            const parsed = JSON.parse(stateScript.textContent);
+            const importedMap = normalizeImportedJsonMap(parsed, name.replace(/\.html?$/i, ""));
+            await applyImportedMapStructure(importedMap, mode);
+            return;
+          }
+          // Fallback: parse HTML headings into blocks
+          const bodyText = doc.body ? doc.body.innerText : text;
+          const mdMap = parseMarkdownOrTextToMap(bodyText, name.replace(/\.html?$/i, ""));
+          await applyImportedMapStructure(mdMap, mode);
+          return;
+        }
+
+        // 3. OPML or FreeMind/XMind (.mm) XML
+        if (lower.endsWith(".opml") || lower.endsWith(".mm") || lower.endsWith(".xml")) {
+          const text = await file.text();
+          const xmlMap = parseXmlMindMap(text, name.replace(/\.(opml|mm|xml)$/i, ""));
+          await applyImportedMapStructure(xmlMap, mode);
+          return;
+        }
+
+        // 4. Markdown (.md) or Plain Text (.txt)
+        if (lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".txt") || file.type.startsWith("text/")) {
+          const text = await file.text();
+          const parsedMap = parseMarkdownOrTextToMap(text, name.replace(/\.(md|markdown|txt)$/i, ""));
+          await applyImportedMapStructure(parsedMap, mode);
+          return;
+        }
+
+        // 5. PDF or Image
+        const isPdf = lower.endsWith(".pdf") || file.type === "application/pdf";
+        const isImg = file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|svg)$/i.test(lower);
+        if (isPdf || isImg) {
+          if (mode === "attach" && selectedNodeId) {
+            await attachFilesToNode(selectedNodeId, [file]);
+          } else {
+            const dataUrl = await readFileAsDataURL(file);
+            const blobId = `blob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+            const rootId = "n-root-" + Date.now().toString(36);
+            const mediaMap = {
+              id: "map-" + Date.now().toString(36),
+              accountKey: getCurrentAccountKey(),
+              title: name.replace(/\.[^.]+$/, ""),
+              updatedAt: Date.now(),
+              nodes: [
+                {
+                  id: rootId,
+                  title: name,
+                  color: isPdf ? "blue" : "purple",
+                  x: 100,
+                  y: 160,
+                  collapsed: false,
+                  content: isPdf
+                    ? `Interactive PDF workspace for **${name}**. Use page controls, zoom, and search directly inside this block.`
+                    : `![${name}](${dataUrl})`,
+                  attachments: [
+                    {
+                      blobId,
+                      name,
+                      type: isPdf ? "application/pdf" : file.type || "image/png",
+                      dataUrl
+                    }
+                  ],
+                  pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+                }
+              ],
+              edges: []
+            };
+            await applyImportedMapStructure(mediaMap, mode);
+          }
+          return;
+        }
+
+        showToast(`Unsupported file format: ${name}`);
+      } catch (err) {
+        console.error("Import error:", err);
+        showToast("Import failed: " + err.message);
+      }
+    }
+
+    function normalizeImportedJsonMap(raw, fallbackTitle) {
+      // Support either a single map object or an array of maps
+      const source = Array.isArray(raw) ? raw[0] : raw.map ? raw.map : raw;
+      if (!source || !Array.isArray(source.nodes) || source.nodes.length === 0) {
+        throw new Error("JSON file does not contain valid RectMap nodes");
+      }
+
+      const idMap = new Map();
+      const newNodes = source.nodes.map((n, idx) => {
+        const oldId = n.id || `old-${idx}`;
+        const freshId = "n-" + Date.now().toString(36) + "-" + idx;
+        idMap.set(oldId, freshId);
+        return {
+          id: freshId,
+          title: n.title || `Block ${idx + 1}`,
+          color: COLORS.includes(n.color) ? n.color : "blue",
+          x: typeof n.x === "number" ? n.x : 100 + (idx % 3) * 380,
+          y: typeof n.y === "number" ? n.y : 140 + Math.floor(idx / 3) * 210,
+          collapsed: Boolean(n.collapsed),
+          content: n.content || "",
+          attachments: Array.isArray(n.attachments) ? n.attachments : [],
+          pdfState: n.pdfState || { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+        };
+      });
+
+      const newEdges = (Array.isArray(source.edges) ? source.edges : [])
+        .map((e, idx) => {
+          const s = idMap.get(e.source);
+          const t = idMap.get(e.target);
+          if (!s || !t) return null;
+          return {
+            id: "e-" + Date.now().toString(36) + "-" + idx,
+            source: s,
+            target: t,
+            type: e.type === "cross" ? "cross" : "tree",
+            color: e.color || (e.type === "cross" ? "#3b82f6" : "#64748b")
+          };
+        })
+        .filter(Boolean);
+
+      return {
+        id: "map-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5),
+        accountKey: getCurrentAccountKey(),
+        title: source.title || fallbackTitle || "Imported Map",
+        updatedAt: Date.now(),
+        nodes: newNodes,
+        edges: newEdges
+      };
+    }
+
+    function parseMarkdownOrTextToMap(text, fallbackTitle) {
+      const lines = text.replace(/\r\n/g, "\n").split("\n");
+      const nodes = [];
+      const edges = [];
+      const stack = []; // { level, nodeId }
+
+      let currentNode = null;
+      let buffer = [];
+
+      const flushBuffer = () => {
+        if (currentNode) {
+          currentNode.content = buffer.join("\n").trim() || currentNode.content;
+          buffer = [];
+        }
+      };
+
+      lines.forEach((line) => {
+        const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
+        const bulletMatch = !headingMatch ? line.match(/^(\s*)[-*+]\s+\*\*(.+?)\*\*:?\s*(.*)$/) : null;
+
+        if (headingMatch) {
+          flushBuffer();
+          const level = headingMatch[1].length;
+          const title = headingMatch[2].trim();
+          const id = "n-" + Date.now().toString(36) + "-" + nodes.length;
+          const node = {
+            id,
+            title,
+            color: COLORS[(level - 1) % COLORS.length],
+            x: 80 + (level - 1) * 390,
+            y: 120 + nodes.length * 165,
+            collapsed: nodes.length > 0,
+            content: "",
+            attachments: [],
+            pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+          };
+          nodes.push(node);
+
+          while (stack.length > 0 && stack[stack.length - 1].level >= level) {
+            stack.pop();
+          }
+          if (stack.length > 0) {
+            edges.push({
+              id: "e-" + Date.now().toString(36) + "-" + edges.length,
+              source: stack[stack.length - 1].nodeId,
+              target: id,
+              type: "tree",
+              color: "#64748b"
+            });
+          }
+          stack.push({ level, nodeId: id });
+          currentNode = node;
+        } else if (bulletMatch && nodes.length === 0) {
+          // Indented plain text / bullet outline when no # headings exist
+          flushBuffer();
+          const indentLevel = Math.floor(bulletMatch[1].length / 2) + 1;
+          const title = bulletMatch[2].trim();
+          const id = "n-" + Date.now().toString(36) + "-" + nodes.length;
+          const node = {
+            id,
+            title,
+            color: COLORS[(indentLevel - 1) % COLORS.length],
+            x: 80 + (indentLevel - 1) * 390,
+            y: 120 + nodes.length * 165,
+            collapsed: nodes.length > 0,
+            content: bulletMatch[3] || "",
+            attachments: [],
+            pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+          };
+          nodes.push(node);
+          while (stack.length > 0 && stack[stack.length - 1].level >= indentLevel) {
+            stack.pop();
+          }
+          if (stack.length > 0) {
+            edges.push({
+              id: "e-" + Date.now().toString(36) + "-" + edges.length,
+              source: stack[stack.length - 1].nodeId,
+              target: id,
+              type: "tree",
+              color: "#64748b"
+            });
+          }
+          stack.push({ level: indentLevel, nodeId: id });
+          currentNode = node;
+        } else {
+          if (!currentNode) {
+            currentNode = {
+              id: "n-" + Date.now().toString(36) + "-0",
+              title: fallbackTitle || "Imported Document",
+              color: "blue",
+              x: 100,
+              y: 200,
+              collapsed: false,
+              content: "",
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+            };
+            nodes.push(currentNode);
+            stack.push({ level: 1, nodeId: currentNode.id });
+          }
+          buffer.push(line);
+        }
+      });
+
+      flushBuffer();
+
+      return {
+        id: "map-" + Date.now().toString(36),
+        accountKey: getCurrentAccountKey(),
+        title: nodes[0]?.title || fallbackTitle || "Imported Markdown Map",
+        updatedAt: Date.now(),
+        nodes,
+        edges
+      };
+    }
+
+    function parseXmlMindMap(xmlText, fallbackTitle) {
+      const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+      const nodes = [];
+      const edges = [];
+
+      // Support OPML (<outline text="...">) and FreeMind/XMind (<node TEXT="...">)
+      const opmlRoot = doc.querySelector("opml > body");
+      const mmRoot = doc.querySelector("map > node");
+
+      function walkOpml(el, depth, parentId) {
+        if (!el || el.tagName.toLowerCase() !== "outline") return;
+        const title = el.getAttribute("text") || el.getAttribute("title") || `Topic ${nodes.length + 1}`;
+        const note = el.getAttribute("_note") || el.getAttribute("note") || "";
+        const id = "n-" + Date.now().toString(36) + "-" + nodes.length;
+        nodes.push({
+          id,
+          title,
+          color: COLORS[depth % COLORS.length],
+          x: 80 + depth * 390,
+          y: 120 + nodes.length * 165,
+          collapsed: nodes.length > 0,
+          content: note || `Imported outline node: **${title}**`,
+          attachments: [],
+          pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+        });
+        if (parentId) {
+          edges.push({
+            id: "e-" + Date.now().toString(36) + "-" + edges.length,
+            source: parentId,
+            target: id,
+            type: "tree",
+            color: "#64748b"
+          });
+        }
+        Array.from(el.children).forEach((child) => walkOpml(child, depth + 1, id));
+      }
+
+      function walkMm(el, depth, parentId) {
+        if (!el || el.tagName.toLowerCase() !== "node") return;
+        const title = el.getAttribute("TEXT") || el.getAttribute("text") || `Node ${nodes.length + 1}`;
+        const id = "n-" + Date.now().toString(36) + "-" + nodes.length;
+        nodes.push({
+          id,
+          title,
+          color: COLORS[depth % COLORS.length],
+          x: 80 + depth * 390,
+          y: 120 + nodes.length * 165,
+          collapsed: nodes.length > 0,
+          content: `Imported mind-map node: **${title}**`,
+          attachments: [],
+          pdfState: { activeIdx: 0, page: 1, scale: 1.0, searchQuery: "" }
+        });
+        if (parentId) {
+          edges.push({
+            id: "e-" + Date.now().toString(36) + "-" + edges.length,
+            source: parentId,
+            target: id,
+            type: "tree",
+            color: "#64748b"
+          });
+        }
+        Array.from(el.children).forEach((child) => walkMm(child, depth + 1, id));
+      }
+
+      if (opmlRoot) {
+        Array.from(opmlRoot.children).forEach((c) => walkOpml(c, 0, null));
+      } else if (mmRoot) {
+        walkMm(mmRoot, 0, null);
+      }
+
+      if (nodes.length === 0) {
+        throw new Error("Could not find OPML or FreeMind nodes in XML");
+      }
+
+      return {
+        id: "map-" + Date.now().toString(36),
+        accountKey: getCurrentAccountKey(),
+        title: nodes[0].title || fallbackTitle || "Imported Mind Map",
+        updatedAt: Date.now(),
+        nodes,
+        edges
+      };
+    }
+
+    async function applyImportedMapStructure(importedMap, mode) {
+      if (mode === "attach" && currentMap) {
+        pushHistory();
+        const anchor = currentMap.nodes.find((n) => n.id === selectedNodeId) || currentMap.nodes[0];
+        const offsetX = anchor ? anchor.x + 410 : 120;
+        const offsetY = anchor ? anchor.y + 180 : 160;
+        const minX = Math.min(...importedMap.nodes.map((n) => n.x));
+        const minY = Math.min(...importedMap.nodes.map((n) => n.y));
+
+        importedMap.nodes.forEach((n) => {
+          n.x = Math.round(n.x - minX + offsetX);
+          n.y = Math.round(n.y - minY + offsetY);
+          currentMap.nodes.push(n);
+        });
+        importedMap.edges.forEach((e) => currentMap.edges.push(e));
+
+        if (anchor && importedMap.nodes[0]) {
+          currentMap.edges.push({
+            id: "e-" + Date.now().toString(36),
+            source: anchor.id,
+            target: importedMap.nodes[0].id,
+            type: "tree",
+            color: "#64748b"
+          });
+        }
+        selectedNodeId = importedMap.nodes[0]?.id || selectedNodeId;
+        await saveMapToDB(currentMap);
+        renderAll();
+        fitView();
+        showToast(`Attached "${importedMap.title}" (${importedMap.nodes.length} blocks)`);
+      } else {
+        await saveMapToDB(importedMap, false);
+        await switchMap(importedMap.id);
+        await applyAutoLayout("horizontal");
+        showToast(`Opened "${importedMap.title}" in Vault`);
+        if (getActiveAccount()) {
+          await uploadSingleMapAndManifest(importedMap);
+        }
+      }
+    }
+
+    /* =========================================================================
+       10. ROUND-TRIP EXPORT ENGINE (.json, .md, .opml, .txt, .html, .svg, PDF)
        ========================================================================= */
     function triggerDownload(filename, content, mime) {
       const blob = new Blob([content], { type: mime });
@@ -2826,85 +3971,88 @@
       const a = document.createElement("a");
       a.href = url;
       a.download = filename;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       URL.revokeObjectURL(url);
     }
 
     function exportJSON() {
       closeModal("modal-export");
-      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.json`, JSON.stringify(currentMap, null, 2), "application/json");
-      showToast("Exported JSON backup");
-    }
-
-    async function handleImportJSON(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        if (!parsed.nodes || !Array.isArray(parsed.nodes)) throw new Error("Invalid RectMap JSON");
-        parsed.id = parsed.id || "map-" + Date.now().toString(36);
-        deletedMapIds.delete(parsed.id);
-        await saveMapToDB(parsed, false);
-        await switchMap(parsed.id);
-        closeModal("modal-export");
-        showToast(`Imported "${parsed.title}"`);
-        if (getActiveAccount()) {
-          await uploadSingleMapAndManifest(parsed);
-        }
-      } catch (err) {
-        showToast("Import error: " + err.message);
-      }
-      e.target.value = "";
+      triggerDownload(
+        `${currentMap.title.replace(/\s+/g, "_")}.json`,
+        JSON.stringify(currentMap, null, 2),
+        "application/json"
+      );
+      showToast("Exported Round-Trip JSON Backup");
     }
 
     function exportMarkdown() {
       closeModal("modal-export");
-      const lines = [`# ${currentMap.title}\n`];
-      currentMap.nodes.forEach((n) => {
-        lines.push(`## ${n.title}\n\n${n.content}\n`);
-      });
+      const visited = new Set();
+      const lines = [];
+
+      function walkMd(node, depth) {
+        if (!node || visited.has(node.id)) return;
+        visited.add(node.id);
+        const hashes = "#".repeat(Math.min(6, depth + 1));
+        lines.push(`${hashes} ${node.title}\n\n${node.content}\n`);
+        currentMap.edges
+          .filter((e) => e.type === "tree" && e.source === node.id)
+          .forEach((e) => {
+            const child = currentMap.nodes.find((n) => n.id === e.target);
+            if (child) walkMd(child, depth + 1);
+          });
+      }
+
+      currentMap.nodes.forEach((n) => walkMd(n, 0));
       triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.md`, lines.join("\n"), "text/markdown");
-      showToast("Exported Markdown (.md)");
+      showToast("Exported Structured Markdown (.md)");
     }
 
-    function exportVectorSVG() {
+    function exportOPML() {
       closeModal("modal-export");
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      currentMap.nodes.forEach((n) => {
-        minX = Math.min(minX, n.x - 30);
-        minY = Math.min(minY, n.y - 30);
-        maxX = Math.max(maxX, n.x + 360);
-        maxY = Math.max(maxY, n.y + 220);
-      });
-      const w = Math.max(600, maxX - minX);
-      const h = Math.max(400, maxY - minY);
+      const visited = new Set();
 
-      let svgParts = [
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${w} ${h}" width="${w}" height="${h}" style="font-family:sans-serif;background:#f8fafc;">`
-      ];
+      function buildOutlineXml(node) {
+        if (!node || visited.has(node.id)) return "";
+        visited.add(node.id);
+        const kids = currentMap.edges
+          .filter((e) => e.type === "tree" && e.source === node.id)
+          .map((e) => currentMap.nodes.find((n) => n.id === e.target))
+          .filter(Boolean);
+        const childrenXml = kids.map((k) => buildOutlineXml(k)).join("");
+        return `<outline text="${escapeXmlAttr(node.title)}" _note="${escapeXmlAttr(node.content)}">${childrenXml}</outline>`;
+      }
 
-      currentMap.edges.forEach((edge) => {
-        const s = currentMap.nodes.find((n) => n.id === edge.source);
-        const t = currentMap.nodes.find((n) => n.id === edge.target);
-        if (!s || !t) return;
-        const sx = s.x + 320, sy = s.y + 70, tx = t.x, ty = t.y + 70;
-        svgParts.push(`<path d="M ${sx} ${sy} C ${sx + 70} ${sy}, ${tx - 70} ${ty}, ${tx} ${ty}" fill="none" stroke="${edge.color || "#64748b"}" stroke-width="2" ${edge.type === "cross" ? 'stroke-dasharray="6 5"' : ""}/>`);
-      });
+      const bodyXml = currentMap.nodes.map((n) => buildOutlineXml(n)).join("");
+      const opml = `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0"><head><title>${escapeXmlAttr(currentMap.title)}</title></head><body>${bodyXml}</body></opml>`;
+      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.opml`, opml, "text/xml");
+      showToast("Exported Mind Map OPML (.opml)");
+    }
 
-      currentMap.nodes.forEach((n) => {
-        svgParts.push(`
-          <g transform="translate(${n.x},${n.y})">
-            <rect width="320" height="140" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
-            <text x="16" y="28" font-weight="bold" font-size="14" fill="#0f172a">${escapeHtml(n.title)}</text>
-            <text x="16" y="54" font-size="12" fill="#475569">${escapeHtml(n.content.slice(0, 75))}...</text>
-          </g>
-        `);
-      });
+    function exportPlainText() {
+      closeModal("modal-export");
+      const visited = new Set();
+      const lines = [];
 
-      svgParts.push(`</svg>`);
-      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.svg`, svgParts.join("\n"), "image/svg+xml");
-      showToast("Exported Vector SVG");
+      function walkTxt(node, depth) {
+        if (!node || visited.has(node.id)) return;
+        visited.add(node.id);
+        const indent = "  ".repeat(depth);
+        const firstLine = (node.content || "").split("\n")[0] || "";
+        lines.push(`${indent}- **${node.title}**: ${firstLine}`);
+        currentMap.edges
+          .filter((e) => e.type === "tree" && e.source === node.id)
+          .forEach((e) => {
+            const child = currentMap.nodes.find((n) => n.id === e.target);
+            if (child) walkTxt(child, depth + 1);
+          });
+      }
+
+      currentMap.nodes.forEach((n) => walkTxt(n, 0));
+      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.txt`, lines.join("\n"), "text/plain");
+      showToast("Exported Indented Text Outline (.txt)");
     }
 
     function exportStandaloneHTML() {
@@ -2919,9 +4067,50 @@
         )
         .join("\n");
 
-      const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(currentMap.title)}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"></head><body style="font-family:system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 16px;background:#f8fafc;"><h1>${escapeHtml(currentMap.title)}</h1>${sections}</body></html>`;
+      // Embed full JSON state so re-importing this HTML into RectMap restores the exact map!
+      const embeddedState = JSON.stringify(currentMap).replace(/<\/script>/gi, "<\\/script>");
+      const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(currentMap.title)}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"></head><body style="font-family:system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 16px;background:#f8fafc;"><h1>${escapeHtml(currentMap.title)}</h1>${sections}<script type="application/json" id="rectmap-state">${embeddedState}<\/script></body></html>`;
       triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.html`, doc, "text/html");
-      showToast("Exported Standalone HTML");
+      showToast("Exported Round-Trip HTML Snapshot");
+    }
+
+    function exportVectorSVG() {
+      closeModal("modal-export");
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      currentMap.nodes.forEach((n) => {
+        minX = Math.min(minX, n.x - 30);
+        minY = Math.min(minY, n.y - 30);
+        maxX = Math.max(maxX, n.x + 370);
+        maxY = Math.max(maxY, n.y + 220);
+      });
+      const w = Math.max(600, maxX - minX);
+      const h = Math.max(400, maxY - minY);
+
+      let svgParts = [
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${w} ${h}" width="${w}" height="${h}" style="font-family:sans-serif;background:#f8fafc;">`
+      ];
+
+      currentMap.edges.forEach((edge) => {
+        const s = currentMap.nodes.find((n) => n.id === edge.source);
+        const t = currentMap.nodes.find((n) => n.id === edge.target);
+        if (!s || !t) return;
+        const sx = s.x + 330, sy = s.y + 70, tx = t.x, ty = t.y + 70;
+        svgParts.push(`<path d="M ${sx} ${sy} C ${sx + 70} ${sy}, ${tx - 70} ${ty}, ${tx} ${ty}" fill="none" stroke="${edge.color || "#64748b"}" stroke-width="2" ${edge.type === "cross" ? 'stroke-dasharray="6 5"' : ""}/>`);
+      });
+
+      currentMap.nodes.forEach((n) => {
+        svgParts.push(`
+          <g transform="translate(${n.x},${n.y})">
+            <rect width="330" height="140" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="16" y="28" font-weight="bold" font-size="14" fill="#0f172a">${escapeHtml(n.title)}</text>
+            <text x="16" y="54" font-size="12" fill="#475569">${escapeHtml(n.content.slice(0, 75))}...</text>
+          </g>
+        `);
+      });
+
+      svgParts.push(`</svg>`);
+      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.svg`, svgParts.join("\n"), "image/svg+xml");
+      showToast("Exported Vector SVG");
     }
 
     function printToPDF() {
@@ -2930,7 +4119,7 @@
     }
 
     /* =========================================================================
-       10. MODAL HELPERS, GESTURES & KEYBOARD SHORTCUTS
+       11. MODAL HELPERS, GESTURES & KEYBOARD SHORTCUTS
        ========================================================================= */
     function openModal(id) {
       if (id === "modal-vault") renderVaultList();
@@ -2960,6 +4149,10 @@
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
+    }
+
+    function escapeXmlAttr(str) {
+      return escapeHtml(str).replace(/\n/g, "&#10;");
     }
 
     function setupViewportGestures() {
@@ -2999,6 +4192,25 @@
         { passive: false }
       );
 
+      // Drag & Drop files onto canvas background to import
+      vp.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        vp.classList.add("canvas-drag-over");
+      });
+      vp.addEventListener("dragleave", () => {
+        vp.classList.remove("canvas-drag-over");
+      });
+      vp.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        vp.classList.remove("canvas-drag-over");
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          for (const file of e.dataTransfer.files) {
+            await processImportedFile(file, "attach");
+          }
+        }
+      });
+
+      // Two-finger touch pinch zoom on mobile
       vp.addEventListener(
         "touchstart",
         (e) => {
@@ -3048,7 +4260,6 @@
       }
     });
 
-    // Automatically pull cloud updates whenever tab regains focus (switching between mobile & PC)
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && getActiveAccount()) {
         fullVaultSyncWithDrive(false);
@@ -3056,45 +4267,35 @@
     });
 
     /* =========================================================================
-       11. INITIALIZE APPLICATION ON WINDOW LOAD
+       12. INITIALIZE APPLICATION ON WINDOW LOAD
        ========================================================================= */
     window.onload = async function () {
       try {
         db = await openVaultDB();
-        maps = await loadAllMapsFromDB();
-        if (maps.length === 0) {
-          const defaults = getDefaultMaps();
-          for (const m of defaults) {
-            await saveMapToDB(m, false, true);
-          }
-          maps = defaults;
-        }
-        currentMap = maps[0];
-        selectedNodeId = currentMap.nodes[0]?.id || null;
+        await migrateLegacyV2IfNeeded();
 
+        const accountKey = getCurrentAccountKey();
+        await switchActiveNamespace(accountKey);
         setupViewportGestures();
-        renderAll();
-
-        if (window.innerWidth < 680) {
-          fitView();
-        }
 
         const acc = getActiveAccount();
         if (acc) {
           if (Date.now() < acc.expiresAt - 60000) {
-            updateDriveStatusUI("connected", `Connected as <strong>${escapeHtml(acc.email)}</strong>`);
+            updateDriveStatusUI("connected", `Connected to isolated vault for <strong>${escapeHtml(acc.email)}</strong>`);
             await fullVaultSyncWithDrive(false);
           } else {
             updateDriveStatusUI(
               "error",
-              `Saved account <strong>${escapeHtml(acc.email)}</strong> — tap <strong>Sign in with Google</strong> to resume sync.`
+              `Saved account <strong>${escapeHtml(acc.email)}</strong> — tap <strong>+ Sign in with Google</strong> to resume sync.`
             );
           }
         }
       } catch (err) {
         console.error("RectMap init error:", err);
-        maps = getDefaultMaps();
+        maps = getDefaultMapsForNamespace("local");
         currentMap = maps[0];
+        selectedNodeId = currentMap.nodes[0]?.id || null;
+        setupViewportGestures();
         renderAll();
       }
     };

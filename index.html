@@ -3381,19 +3381,10 @@
       });
 
       const outgoingByNode = new Map();
-      const incomingByNode = new Map();
       currentMap.edges.forEach((edge) => {
-        const s = nodeMap.get(edge.source);
-        const t = nodeMap.get(edge.target);
-        if (!s || !t) return;
         if (!outgoingByNode.has(edge.source)) outgoingByNode.set(edge.source, []);
-        if (!incomingByNode.has(edge.target)) incomingByNode.set(edge.target, []);
-        outgoingByNode.get(edge.source).push({ edge, otherY: t.y + t.h / 2, otherX: t.x + t.w / 2 });
-        incomingByNode.get(edge.target).push({ edge, otherY: s.y + s.h / 2, otherX: s.x + s.w / 2 });
+        outgoingByNode.get(edge.source).push(edge);
       });
-
-      outgoingByNode.forEach((list) => list.sort((a, b) => a.otherY - b.otherY || a.otherX - b.otherX));
-      incomingByNode.forEach((list) => list.sort((a, b) => a.otherY - b.otherY || a.otherX - b.otherX));
 
       currentMap.edges.forEach((edge) => {
         const s = nodeMap.get(edge.source);
@@ -3401,53 +3392,38 @@
         if (!s || !t) return;
 
         const outList = outgoingByNode.get(edge.source) || [];
-        const inList = incomingByNode.get(edge.target) || [];
-        const outIdx = Math.max(0, outList.findIndex((item) => item.edge.id === edge.id));
-        const inIdx = Math.max(0, inList.findIndex((item) => item.edge.id === edge.id));
-
-        const outOffsetRatio = outList.length > 1 ? (outIdx + 1) / (outList.length + 1) : 0.5;
-        const inOffsetRatio = inList.length > 1 ? (inIdx + 1) / (inList.length + 1) : 0.5;
+        const outIdx = Math.max(0, outList.findIndex((item) => item.id === edge.id));
+        const isHighlighted =
+          edge.source === selectedNodeId ||
+          edge.target === selectedNodeId ||
+          edge.id === editingEdgeId;
 
         let d = "";
         let midX = 0;
         let midY = 0;
-        const goesRight = t.x >= s.x + s.w * 0.45;
-        const goesLeft = t.x + t.w <= s.x + s.w * 0.55;
 
-        if ((edge.type === "cross" || edge.type === "double") && !goesRight && !goesLeft) {
+        if (edge.type === "cross" || edge.type === "double") {
           const sCenterY = s.y + s.h / 2;
           const tCenterY = t.y + t.h / 2;
           const goDown = tCenterY >= sCenterY;
-          const sx = s.x + s.w * (0.25 + 0.5 * outOffsetRatio);
+          const sx = s.x + s.w / 2;
           const sy = goDown ? s.y + s.h : s.y;
-          const tx = t.x + t.w * (0.25 + 0.5 * inOffsetRatio);
+          const tx = t.x + t.w / 2;
           const ty = goDown ? t.y : t.y + t.h;
-          const spanY = Math.max(36, Math.abs(ty - sy) * 0.45);
+          const spanY = Math.max(44, Math.abs(ty - sy) * 0.42);
           const c1y = goDown ? sy + spanY : sy - spanY;
           const c2y = goDown ? ty - spanY : ty + spanY;
           d = `M ${sx} ${sy} C ${sx} ${c1y}, ${tx} ${c2y}, ${tx} ${ty}`;
           midX = 0.5 * (sx + tx);
           midY = 0.125 * sy + 0.375 * c1y + 0.375 * c2y + 0.125 * ty;
-        } else if (goesLeft) {
-          const sx = s.x;
-          const sy = s.y + s.h * (0.2 + 0.6 * outOffsetRatio);
-          const tx = t.x + t.w;
-          const ty = t.y + t.h * (0.2 + 0.6 * inOffsetRatio);
-          const loopOut = 48 + outIdx * 12;
-          d = `M ${sx} ${sy} C ${sx - loopOut} ${sy}, ${tx + loopOut} ${ty}, ${tx} ${ty}`;
-          midX = 0.5 * (sx + tx);
-          midY = 0.5 * (sy + ty);
         } else {
           const sx = s.x + s.w;
-          const sy = s.y + s.h * (0.18 + 0.64 * outOffsetRatio);
+          const sy = s.y + s.h / 2;
           const tx = t.x;
-          const ty = t.y + t.h * (0.18 + 0.64 * inOffsetRatio);
-          const gapX = Math.max(40, tx - sx);
-          const laneBias = (outIdx - (outList.length - 1) / 2) * 14;
-          const c1x = sx + gapX * 0.45 + laneBias;
-          const c2x = tx - gapX * 0.45 + laneBias;
-          d = `M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ty}, ${tx} ${ty}`;
-          midX = 0.125 * sx + 0.375 * c1x + 0.375 * c2x + 0.125 * tx;
+          const ty = t.y + t.h / 2;
+          const dx = Math.max(60, Math.abs(tx - sx) * 0.45);
+          d = `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`;
+          midX = 0.5 * (sx + tx);
           midY = 0.5 * (sy + ty);
         }
 
@@ -3456,7 +3432,8 @@
         path.setAttribute("d", d);
         path.setAttribute("fill", "none");
         path.setAttribute("stroke", strokeCol);
-        path.setAttribute("stroke-width", edge.type === "cross" ? "2" : "2.3");
+        path.setAttribute("stroke-width", isHighlighted ? "2.6" : (edge.type === "cross" ? "1.8" : "2.0"));
+        path.setAttribute("opacity", isHighlighted ? "0.98" : "0.78");
         if (edge.type === "cross") {
           path.setAttribute("stroke-dasharray", "6 5");
           path.setAttribute("marker-end", "url(#arrow-blue)");
@@ -3471,7 +3448,7 @@
         hit.setAttribute("d", d);
         hit.setAttribute("fill", "none");
         hit.setAttribute("stroke", "transparent");
-        hit.setAttribute("stroke-width", "18");
+        hit.setAttribute("stroke-width", "16");
         hit.classList.add("edge-hit");
         hit.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -3481,43 +3458,45 @@
         layer.appendChild(path);
         layer.appendChild(hit);
 
-        // Branch index + optional label badge directly on the line
-        const branchIndex = outIdx + 1;
-        const totalBranches = outList.length;
-        const badgeText = edge.label
-          ? `#${branchIndex}/${totalBranches} • ${edge.label}`
-          : `#${branchIndex}/${totalBranches}`;
-        const pillW = Math.max(42, badgeText.length * 6.5 + 14);
-        const pillH = 20;
+        // Render clean pill only when custom label exists OR when connected node is selected (keeps large trees uncluttered)
+        if (edge.label || isHighlighted) {
+          const branchIndex = outIdx + 1;
+          const totalBranches = outList.length;
+          const badgeText = edge.label
+            ? `${edge.label} (#${branchIndex}/${totalBranches})`
+            : `#${branchIndex}/${totalBranches}`;
+          const pillW = Math.max(44, badgeText.length * 6.4 + 14);
+          const pillH = 20;
 
-        const badgeGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-        badgeGroup.setAttribute("transform", `translate(${Math.round(midX - pillW / 2)}, ${Math.round(midY - pillH / 2)})`);
-        badgeGroup.classList.add("edge-badge-group");
+          const badgeGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+          badgeGroup.setAttribute("transform", `translate(${Math.round(midX - pillW / 2)}, ${Math.round(midY - pillH / 2)})`);
+          badgeGroup.classList.add("edge-badge-group");
 
-        const pillRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-        pillRect.setAttribute("width", String(pillW));
-        pillRect.setAttribute("height", String(pillH));
-        pillRect.setAttribute("rx", "10");
-        pillRect.setAttribute("fill", "#ffffff");
-        pillRect.setAttribute("stroke", strokeCol);
-        pillRect.setAttribute("stroke-width", "1.4");
+          const pillRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          pillRect.setAttribute("width", String(pillW));
+          pillRect.setAttribute("height", String(pillH));
+          pillRect.setAttribute("rx", "10");
+          pillRect.setAttribute("fill", "#ffffff");
+          pillRect.setAttribute("stroke", strokeCol);
+          pillRect.setAttribute("stroke-width", "1.4");
 
-        const pillLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
-        pillLabel.setAttribute("x", String(pillW / 2));
-        pillLabel.setAttribute("y", "13.5");
-        pillLabel.setAttribute("text-anchor", "middle");
-        pillLabel.setAttribute("font-size", "10.5");
-        pillLabel.setAttribute("font-weight", "700");
-        pillLabel.setAttribute("fill", "#0f172a");
-        pillLabel.textContent = badgeText;
+          const pillLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          pillLabel.setAttribute("x", String(pillW / 2));
+          pillLabel.setAttribute("y", "13.5");
+          pillLabel.setAttribute("text-anchor", "middle");
+          pillLabel.setAttribute("font-size", "10.5");
+          pillLabel.setAttribute("font-weight", "700");
+          pillLabel.setAttribute("fill", "#0f172a");
+          pillLabel.textContent = badgeText;
 
-        badgeGroup.appendChild(pillRect);
-        badgeGroup.appendChild(pillLabel);
-        badgeGroup.addEventListener("click", (e) => {
-          e.stopPropagation();
-          openEdgeInspector(edge.id);
-        });
-        layer.appendChild(badgeGroup);
+          badgeGroup.appendChild(pillRect);
+          badgeGroup.appendChild(pillLabel);
+          badgeGroup.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openEdgeInspector(edge.id);
+          });
+          layer.appendChild(badgeGroup);
+        }
       });
     }
 
@@ -3844,158 +3823,165 @@
       };
 
       const treeEdges = currentMap.edges.filter((e) => e.type !== "cross" && nodeById.has(e.source) && nodeById.has(e.target));
-      const adj = new Map(currentMap.nodes.map((n) => [n.id, []]));
+      const childrenMap = new Map(currentMap.nodes.map((n) => [n.id, []]));
       const inDeg = new Map(currentMap.nodes.map((n) => [n.id, 0]));
       treeEdges.forEach((e) => {
         if (e.source === e.target) return;
-        adj.get(e.source).push(e.target);
+        childrenMap.get(e.source).push(e.target);
         inDeg.set(e.target, (inDeg.get(e.target) || 0) + 1);
       });
 
       const roots = currentMap.nodes.filter((n) => (inDeg.get(n.id) || 0) === 0);
       if (roots.length === 0) roots.push(currentMap.nodes[0]);
 
-      const depth = new Map();
-      const parentOf = new Map();
-      const visitState = new Map();
+      const visited = new Set();
+      const spanMemo = new Map();
+      const gapX = 110;
+      const gapY = 38;
 
-      function assignDepth(u, d) {
-        visitState.set(u, 1);
-        depth.set(u, Math.max(depth.get(u) ?? 0, d));
-        for (const v of adj.get(u) || []) {
-          if (visitState.get(v) === 1) continue;
-          if (!parentOf.has(v)) parentOf.set(v, u);
-          assignDepth(v, d + 1);
+      if (mode === "vertical") {
+        function measureW(id, seen = new Set()) {
+          if (spanMemo.has(id)) return spanMemo.get(id);
+          seen.add(id);
+          const selfW = sizeOf(nodeById.get(id)).w;
+          const kids = (childrenMap.get(id) || []).filter((k) => !seen.has(k));
+          if (kids.length === 0) {
+            spanMemo.set(id, selfW);
+            return selfW;
+          }
+          const kidsW = kids.reduce((acc, k) => acc + measureW(k, new Set(seen)), 0) + gapY * (kids.length - 1);
+          const res = Math.max(selfW, kidsW);
+          spanMemo.set(id, res);
+          return res;
         }
-        visitState.set(u, 2);
-      }
 
-      roots.forEach((r) => {
-        if (!depth.has(r.id)) assignDepth(r.id, 0);
-      });
-      currentMap.nodes.forEach((n) => {
-        if (!depth.has(n.id)) assignDepth(n.id, 0);
-      });
+        function placeV(id, leftX, topY) {
+          visited.add(id);
+          const n = nodeById.get(id);
+          const sz = sizeOf(n);
+          const subW = measureW(id);
+          n.x = Math.round(leftX + (subW - sz.w) / 2);
+          n.y = Math.round(topY);
 
-      if (mode === "radial") {
+          const kids = (childrenMap.get(id) || []).filter((k) => !visited.has(k));
+          let curX = leftX;
+          kids.forEach((k) => {
+            const kw = measureW(k);
+            placeV(k, curX, topY + sz.h + gapX);
+            curX += kw + gapY;
+          });
+        }
+
+        let rootX = 80;
+        roots.forEach((r) => {
+          if (!visited.has(r.id)) {
+            placeV(r.id, rootX, 110);
+            rootX += measureW(r.id) + 120;
+          }
+        });
+        currentMap.nodes.forEach((n) => {
+          if (!visited.has(n.id)) {
+            placeV(n.id, rootX, 110);
+            rootX += measureW(n.id) + 120;
+          }
+        });
+      } else if (mode === "radial") {
         const root = roots[0];
         const rootSz = sizeOf(root);
-        root.x = 640;
-        root.y = 460;
-        const layers = new Map();
-        currentMap.nodes.forEach((n) => {
-          if (n.id === root.id) return;
-          const d = Math.max(1, depth.get(n.id) || 1);
-          if (!layers.has(d)) layers.set(d, []);
-          layers.get(d).push(n);
-        });
-        [...layers.keys()].sort((a, b) => a - b).forEach((d) => {
-          const ring = layers.get(d);
-          const maxDiag = Math.max(...ring.map((n) => Math.hypot(sizeOf(n).w, sizeOf(n).h)));
-          const minCircumference = ring.length * (maxDiag + 44);
-          const radius = Math.max(d * 460, minCircumference / (2 * Math.PI));
-          ring.forEach((n, idx) => {
-            const angle = (2 * Math.PI * idx) / ring.length - Math.PI / 2;
+        root.x = 800;
+        root.y = 600;
+        visited.add(root.id);
+
+        const layers = [];
+        let frontier = [root.id];
+        while (frontier.length > 0) {
+          const next = [];
+          frontier.forEach((u) => {
+            (childrenMap.get(u) || []).forEach((v) => {
+              if (!visited.has(v)) {
+                visited.add(v);
+                next.push(v);
+              }
+            });
+          });
+          if (next.length > 0) layers.push(next);
+          frontier = next;
+        }
+        const orphans = currentMap.nodes.filter((n) => !visited.has(n.id)).map((n) => n.id);
+        if (orphans.length > 0) layers.push(orphans);
+
+        let prevRadius = 0;
+        layers.forEach((ringIds, idx) => {
+          const maxDiag = Math.max(...ringIds.map((id) => Math.hypot(sizeOf(nodeById.get(id)).w, sizeOf(nodeById.get(id)).h)));
+          const minCirc = ringIds.length * (maxDiag + 48);
+          const radius = Math.max(prevRadius + 460, (idx + 1) * 480, minCirc / (2 * Math.PI));
+          prevRadius = radius;
+          ringIds.forEach((id, i) => {
+            const angle = (2 * Math.PI * i) / ringIds.length - Math.PI / 2;
+            const n = nodeById.get(id);
             const sz = sizeOf(n);
             n.x = Math.round(root.x + rootSz.w / 2 + radius * Math.cos(angle) - sz.w / 2);
             n.y = Math.round(root.y + rootSz.h / 2 + radius * Math.sin(angle) - sz.h / 2);
           });
         });
       } else {
-        const layersMap = new Map();
-        currentMap.nodes.forEach((n) => {
-          const d = depth.get(n.id) || 0;
-          if (!layersMap.has(d)) layersMap.set(d, []);
-          layersMap.get(d).push(n);
-        });
-        const sortedDepths = [...layersMap.keys()].sort((a, b) => a - b);
-
-        sortedDepths.forEach((d) => {
-          layersMap.get(d).sort((a, b) => (mode === "vertical" ? a.x - b.x : a.y - b.y));
-        });
-
-        for (let pass = 0; pass < 4; pass++) {
-          for (let i = 1; i < sortedDepths.length; i++) {
-            const prevLayer = layersMap.get(sortedDepths[i - 1]);
-            const prevIdx = new Map(prevLayer.map((n, idx) => [n.id, idx]));
-            const curLayer = layersMap.get(sortedDepths[i]);
-            curLayer.sort((a, b) => {
-              const pa = parentOf.has(a.id) ? prevIdx.get(parentOf.get(a.id)) ?? 0 : 0;
-              const pb = parentOf.has(b.id) ? prevIdx.get(parentOf.get(b.id)) ?? 0 : 0;
-              return pa - pb;
-            });
+        // Recursive subtree-height layout: guarantees zero card overlap for arbitrarily large trees
+        function measureH(id, seen = new Set()) {
+          if (spanMemo.has(id)) return spanMemo.get(id);
+          seen.add(id);
+          const selfH = sizeOf(nodeById.get(id)).h;
+          const kids = (childrenMap.get(id) || []).filter((k) => !seen.has(k));
+          if (kids.length === 0) {
+            spanMemo.set(id, selfH);
+            return selfH;
           }
+          const kidsH = kids.reduce((acc, k) => acc + measureH(k, new Set(seen)), 0) + gapY * (kids.length - 1);
+          const res = Math.max(selfH, kidsH);
+          spanMemo.set(id, res);
+          return res;
         }
 
-        const gapPrimary = mode === "vertical" ? 95 : 110;
-        const gapSecondary = 36;
+        function placeH(id, leftX, topY) {
+          visited.add(id);
+          const n = nodeById.get(id);
+          const sz = sizeOf(n);
+          const subH = measureH(id);
+          n.x = Math.round(leftX);
+          n.y = Math.round(topY + (subH - sz.h) / 2);
 
-        if (mode === "vertical") {
-          let curY = 120;
-          sortedDepths.forEach((d) => {
-            const layerNodes = layersMap.get(d);
-            let curX = 80;
-            let maxH = 0;
-            layerNodes.forEach((n) => {
-              const sz = sizeOf(n);
-              n.x = Math.round(curX);
-              n.y = Math.round(curY);
-              curX += sz.w + gapSecondary;
-              maxH = Math.max(maxH, sz.h);
-            });
-            curY += maxH + gapPrimary;
-          });
-        } else {
-          let curX = 80;
-          const posY = new Map();
-          sortedDepths.forEach((d, layerIdx) => {
-            const layerNodes = layersMap.get(d);
-            let maxW = 0;
-            layerNodes.forEach((n) => {
-              maxW = Math.max(maxW, sizeOf(n).w);
-            });
-
-            if (layerIdx === 0) {
-              let yCursor = 120;
-              layerNodes.forEach((n) => {
-                const sz = sizeOf(n);
-                posY.set(n.id, yCursor);
-                yCursor += sz.h + gapSecondary;
-              });
-            } else {
-              const desired = layerNodes.map((n) => {
-                const sz = sizeOf(n);
-                const pId = parentOf.get(n.id);
-                const pNode = pId ? nodeById.get(pId) : null;
-                const targetCenter = pNode ? (posY.get(pNode.id) ?? 120) + sizeOf(pNode).h / 2 : 120;
-                return { node: n, sz, top: targetCenter - sz.h / 2 };
-              });
-              desired.sort((a, b) => a.top - b.top);
-              let minAllowedTop = 100;
-              desired.forEach((item) => {
-                const placedTop = Math.max(minAllowedTop, item.top);
-                posY.set(item.node.id, placedTop);
-                minAllowedTop = placedTop + item.sz.h + gapSecondary;
-              });
-            }
-
-            layerNodes.forEach((n) => {
-              n.x = Math.round(curX);
-              n.y = Math.round(posY.get(n.id) ?? 120);
-            });
-            curX += maxW + gapPrimary;
+          const kids = (childrenMap.get(id) || []).filter((k) => !visited.has(k));
+          let curY = topY;
+          kids.forEach((k) => {
+            const kh = measureH(k);
+            placeH(k, leftX + sz.w + gapX, curY);
+            curY += kh + gapY;
           });
         }
+
+        let rootY = 110;
+        roots.forEach((r) => {
+          if (!visited.has(r.id)) {
+            placeH(r.id, 80, rootY);
+            rootY += measureH(r.id) + 90;
+          }
+        });
+        currentMap.nodes.forEach((n) => {
+          if (!visited.has(n.id)) {
+            placeH(n.id, 80, rootY);
+            rootY += measureH(n.id) + 90;
+          }
+        });
       }
 
       await saveMapToDB(currentMap);
       renderAll();
       fitView();
-      showToast(`Applied ${mode} clash-free layout`);
+      showToast(`Applied ${mode} overlap-free layout`);
     }
 
     function adjustZoom(delta) {
-      const next = Math.min(2.0, Math.max(0.25, cam.scale + delta));
+      const factor = delta > 0 ? 1.25 : 0.8;
+      const next = Math.min(5.0, Math.max(0.03, cam.scale * factor));
       const cx = window.innerWidth / 2;
       const cy = window.innerHeight / 2;
       cam.x = cx - ((cx - cam.x) / cam.scale) * next;
@@ -4007,24 +3993,8 @@
     function fitView() {
       if (!currentMap || currentMap.nodes.length === 0) return;
 
-      // Normalize stray off-canvas coordinates if a block drifted far away
       const validNodes = currentMap.nodes.filter((n) => Number.isFinite(n.x) && Number.isFinite(n.y));
       if (validNodes.length === 0) return;
-
-      const sortedX = [...validNodes].map((n) => n.x).sort((a, b) => a - b);
-      const sortedY = [...validNodes].map((n) => n.y).sort((a, b) => a - b);
-      const medX = sortedX[Math.floor(sortedX.length / 2)];
-      const medY = sortedY[Math.floor(sortedY.length / 2)];
-
-      let shiftedAny = false;
-      validNodes.forEach((n) => {
-        if (Math.abs(n.x - medX) > 4500 || Math.abs(n.y - medY) > 4500) {
-          n.x = Math.round(medX + (Math.random() - 0.5) * 240);
-          n.y = Math.round(medY + (Math.random() - 0.5) * 240);
-          shiftedAny = true;
-        }
-      });
-      if (shiftedAny) renderNodes();
 
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       validNodes.forEach((n) => {
@@ -4046,8 +4016,9 @@
       const availW = Math.max(240, window.innerWidth - sidePad * 2);
       const availH = Math.max(200, window.innerHeight - topChromeOffset - bottomOffset);
 
+      // Unbounded fit-to-screen scale so arbitrarily large mind maps fit completely in a single view
       const rawScale = Math.min(availW / contentW, availH / contentH);
-      const scale = Math.min(1.05, Math.max(0.45, rawScale));
+      const scale = Math.min(1.15, Math.max(0.03, rawScale));
 
       cam.scale = scale;
       cam.x = Math.round((window.innerWidth - contentW * scale) / 2 - minX * scale);
@@ -5826,7 +5797,7 @@
             const dist = Math.hypot(dx, dy);
             const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
             const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-            const nextScale = Math.min(2.2, Math.max(0.25, twoFingerStart.scale * (dist / twoFingerStart.dist)));
+            const nextScale = Math.min(5.0, Math.max(0.03, twoFingerStart.scale * (dist / twoFingerStart.dist)));
             cam.scale = nextScale;
             cam.x = midX - ((twoFingerStart.midX - twoFingerStart.camX) / twoFingerStart.scale) * nextScale + (midX - twoFingerStart.midX);
             cam.y = midY - ((twoFingerStart.midY - twoFingerStart.camY) / twoFingerStart.scale) * nextScale + (midY - twoFingerStart.midY);
@@ -5876,8 +5847,8 @@
         "wheel",
         (e) => {
           e.preventDefault();
-          const factor = e.deltaY < 0 ? 1.08 : 0.92;
-          const next = Math.min(2.2, Math.max(0.25, cam.scale * factor));
+          const factor = e.deltaY < 0 ? 1.12 : 0.89;
+          const next = Math.min(5.0, Math.max(0.03, cam.scale * factor));
           cam.x = e.clientX - ((e.clientX - cam.x) / cam.scale) * next;
           cam.y = e.clientY - ((e.clientY - cam.y) / cam.scale) * next;
           cam.scale = next;

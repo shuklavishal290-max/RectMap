@@ -1239,6 +1239,7 @@
     <div class="toolbar-row">
       <button class="btn btn-dark" onclick="addChildNode()">+ Child</button>
       <button class="btn btn-blue" onclick="addFreeNode()">⊞ Free Block</button>
+      <button class="btn" onclick="deleteSelectedNode()" style="color:#dc2626;" title="Delete Selected Block (Del)">🗑️ Delete</button>
       <button class="btn" id="btn-pan-mode" onclick="togglePanMode()" title="Pan Canvas Mode (drag anywhere, even over full-screen PDFs)">✋ Pan</button>
       <button class="btn" id="btn-link-mode" onclick="toggleLinkMode()">🔗 Link</button>
       <button class="btn" onclick="openModal('modal-tidy')">⑂ Tidy</button>
@@ -1532,6 +1533,7 @@
         </div>
       </div>
       <div class="modal-footer">
+        <button class="btn" style="color:#dc2626; margin-right:auto;" onclick="deleteEditingNode()">🗑️ Delete Block</button>
         <button class="btn" onclick="closeModal('modal-editor')">Cancel</button>
         <button class="btn btn-blue" onclick="saveEditedNode()">Save Block</button>
       </div>
@@ -2511,7 +2513,18 @@
           openBlockEditor(node.id);
         });
 
+        const footerDeleteBtn = document.createElement("button");
+        footerDeleteBtn.className = "expand-toggle";
+        footerDeleteBtn.style.color = "#dc2626";
+        footerDeleteBtn.textContent = "🗑️";
+        footerDeleteBtn.title = "Delete Block";
+        footerDeleteBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          deleteNode(node.id);
+        });
+
         footerActions.appendChild(footerEditBtn);
+        footerActions.appendChild(footerDeleteBtn);
         footerActions.appendChild(toggleBtn);
 
         footer.appendChild(swatches);
@@ -3462,6 +3475,21 @@
       await saveMapToDB(currentMap);
       renderAll();
       showToast("Block deleted");
+    }
+
+    function deleteSelectedNode() {
+      if (!selectedNodeId) {
+        showToast("Tap a block first to select it");
+        return;
+      }
+      deleteNode(selectedNodeId);
+    }
+
+    async function deleteEditingNode() {
+      if (!editingNodeId) return;
+      const targetId = editingNodeId;
+      closeModal("modal-editor");
+      await deleteNode(targetId);
     }
 
     function toggleLinkMode() {
@@ -5666,6 +5694,9 @@
           e.preventDefault();
           redo();
         }
+      } else if ((e.key === "Delete" || e.key === "Backspace") && !e.target.matches("input, textarea") && !document.querySelector(".modal-backdrop.open")) {
+        e.preventDefault();
+        deleteSelectedNode();
       } else if (e.key === "Escape") {
         document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
         if (linkMode) toggleLinkMode();

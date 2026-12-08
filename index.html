@@ -5726,7 +5726,7 @@
 
         document.body.classList.add("export-capturing");
         renderAll();
-        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 25)));
+        await new Promise((r) => setTimeout(r, 80));
 
         const sizeOf = (n) => {
           const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
@@ -5764,13 +5764,15 @@
         world.style.width = `${totalW}px`;
         world.style.height = `${totalH}px`;
 
-        // Fast, responsive scale cap so large maps export smoothly without freezing the main thread
+        // Keep pixel count well within browser limits so large expanded math charts never stall the tab
         const area = Math.max(1, totalW * totalH);
         const maxDim = Math.max(totalW, totalH);
         const pixelRatio = Math.min(
-          1.5,
-          Math.max(0.75, Math.min(4200 / maxDim, Math.sqrt(12000000 / area)))
+          1.35,
+          Math.max(0.5, Math.min(3200 / maxDim, Math.sqrt(7500000 / area)))
         );
+
+        await new Promise((r) => setTimeout(r, 40));
 
         const dataUrl = await window.htmlToImage.toPng(world, {
           width: totalW,
@@ -5787,9 +5789,7 @@
         });
         if (!dataUrl) throw new Error("Failed to capture canvas image");
 
-        const byteString = atob(dataUrl.split(",")[1]);
-        const mimeString = dataUrl.split(",")[0].split(":")[1].split(";")[0];
-        const ab = new ArrayBuffer(byteString.length);
+        await new Promise((r) => setTimeout(r, 20));
         const ia = new Uint8Array(ab);
         for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
         const blob = new Blob([ab], { type: mimeString });

@@ -73,7 +73,36 @@
       background-color: var(--bg-canvas);
       background-image: radial-gradient(var(--dot-color) 1.35px, transparent 1.35px);
       background-size: 24px 24px;
-      cursor: grab;
+      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L8.5 5.5H11V11H5.5V8.5L2 12L5.5 15.5V13H11V18.5H8.5L12 22L15.5 18.5H13V13H18.5V15.5L22 12L18.5 8.5V11H13V5.5H15.5L12 2Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
+    }
+
+    #viewport.grabbing {
+      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%232563eb' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E") 12 12, grabbing;
+    }
+
+    #viewport.canvas-drag-over {
+      outline: 3px dashed #2563eb;
+      outline-offset: -8px;
+      background-color: #eff6ff;
+    }
+
+    /* Fullscreen Pan Shield: captures 1-finger / mouse pan even when a huge PDF covers 100% of screen */
+    #pan-shield {
+      position: fixed;
+      inset: 0;
+      z-index: 32;
+      display: none;
+      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L8.5 5.5H11V11H5.5V8.5L2 12L5.5 15.5V13H11V18.5H8.5L12 22L15.5 18.5H13V13H18.5V15.5L22 12L18.5 8.5V11H13V5.5H15.5L12 2Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
+      touch-action: none;
+      background: rgba(37, 99, 235, 0.03);
+    }
+
+    #pan-shield.active {
+      display: block;
+    }
+
+    #pan-shield.grabbing {
+      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%232563eb' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E") 12 12, grabbing;
     }
 
     #viewport.grabbing { cursor: grabbing; }
@@ -363,10 +392,14 @@
       gap: 6px;
       padding: 9px 11px;
       border-bottom: 1px solid var(--border);
-      cursor: grab;
+      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L8.5 5.5H11V11H5.5V8.5L2 12L5.5 15.5V13H11V18.5H8.5L12 22L15.5 18.5H13V13H18.5V15.5L22 12L18.5 8.5V11H13V5.5H15.5L12 2Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
       flex-shrink: 0;
       touch-action: none;
       user-select: none;
+    }
+
+    .node-header:active {
+      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%232563eb' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E") 12 12, grabbing;
     }
 
     .node-header:active { cursor: grabbing; }

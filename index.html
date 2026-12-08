@@ -5687,15 +5687,15 @@
 
       try {
         selectedNodeId = null;
+        // Expand every block in-place while keeping exact circular, horizontal, vertical, or user-shifted coordinates
         currentMap.nodes.forEach((n) => {
           n.collapsed = false;
         });
 
-        renderNodes();
-        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 40)));
+        document.body.classList.add("export-capturing");
+        renderAll();
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 80)));
 
-        // Overlap-free horizontal layout so expanded blocks and edges align cleanly
-        const nodeById = new Map(currentMap.nodes.map((n) => [n.id, n]));
         const sizeOf = (n) => {
           const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
           const pdfList = getNodePdfAttachments(n);
@@ -5705,90 +5705,6 @@
             h: el?.offsetHeight || n.height || 220
           };
         };
-
-        const treeEdges = currentMap.edges.filter(
-          (e) => e.type !== "cross" && nodeById.has(e.source) && nodeById.has(e.target)
-        );
-        const adj = new Map(currentMap.nodes.map((n) => [n.id, []]));
-        const inDeg = new Map(currentMap.nodes.map((n) => [n.id, 0]));
-        treeEdges.forEach((e) => {
-          if (e.source === e.target) return;
-          adj.get(e.source).push(e.target);
-          inDeg.set(e.target, (inDeg.get(e.target) || 0) + 1);
-        });
-
-        const roots = currentMap.nodes.filter((n) => (inDeg.get(n.id) || 0) === 0);
-        if (roots.length === 0) roots.push(currentMap.nodes[0]);
-        const depth = new Map();
-        const parentOf = new Map();
-        const visit = new Set();
-
-        function walkDepth(u, d) {
-          visit.add(u);
-          depth.set(u, Math.max(depth.get(u) ?? 0, d));
-          for (const v of adj.get(u) || []) {
-            if (visit.has(v)) continue;
-            if (!parentOf.has(v)) parentOf.set(v, u);
-            walkDepth(v, d + 1);
-          }
-        }
-        roots.forEach((r) => {
-          if (!depth.has(r.id)) walkDepth(r.id, 0);
-        });
-        currentMap.nodes.forEach((n) => {
-          if (!depth.has(n.id)) walkDepth(n.id, 0);
-        });
-
-        const layersMap = new Map();
-        currentMap.nodes.forEach((n) => {
-          const d = depth.get(n.id) || 0;
-          if (!layersMap.has(d)) layersMap.set(d, []);
-          layersMap.get(d).push(n);
-        });
-        const sortedDepths = [...layersMap.keys()].sort((a, b) => a - b);
-
-        let curX = 80;
-        const posY = new Map();
-        sortedDepths.forEach((d, idx) => {
-          const layerNodes = layersMap.get(d);
-          let maxW = 0;
-          layerNodes.forEach((n) => {
-            maxW = Math.max(maxW, sizeOf(n).w);
-          });
-
-          if (idx === 0) {
-            let yCursor = 100;
-            layerNodes.forEach((n) => {
-              posY.set(n.id, yCursor);
-              yCursor += sizeOf(n).h + 38;
-            });
-          } else {
-            const desired = layerNodes.map((n) => {
-              const sz = sizeOf(n);
-              const pId = parentOf.get(n.id);
-              const pNode = pId ? nodeById.get(pId) : null;
-              const targetCenter = pNode ? (posY.get(pNode.id) ?? 100) + sizeOf(pNode).h / 2 : 100;
-              return { node: n, sz, top: targetCenter - sz.h / 2 };
-            });
-            desired.sort((a, b) => a.top - b.top);
-            let minTop = 90;
-            desired.forEach((item) => {
-              const placed = Math.max(minTop, item.top);
-              posY.set(item.node.id, placed);
-              minTop = placed + item.sz.h + 38;
-            });
-          }
-
-          layerNodes.forEach((n) => {
-            n.x = Math.round(curX);
-            n.y = Math.round(posY.get(n.id) ?? 100);
-          });
-          curX += maxW + 110;
-        });
-
-        document.body.classList.add("export-capturing");
-        renderAll();
-        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 60)));
 
         let minX = Infinity,
           minY = Infinity,
@@ -5851,6 +5767,142 @@
         currentMap = snapshotState;
         selectedNodeId = prevSelected;
         cam = prevCam;
+        renderAll();
+      }
+    }
+
+    async function exportHighResImage() {
+      closeModal("modal-export");
+      showToast("Expanding blocks & rendering crisp PNG...");
+      try {
+        const res = await captureExpandedAndTidiedCanvas();
+        if (!res) return;
+        const a = document.createElement("a");
+        a.href = res.blobUrl;
+        a.download = `${currentMap.title.replace(/\s+/g, "_")}_full.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(res.blobUrl), 5000);
+        showToast("Downloaded high-res PNG picture");
+      } catch (err) {
+        showToast("PNG export error: " + err.message);
+      }
+    }
+
+    async function exportSinglePagePDF() {
+      closeModal("modal-export");
+      showToast("Expanding blocks & building 1-page PDF...");
+      try {
+        const res = await captureExpandedAndTidiedCanvas();
+        if (!res) return;
+        if (!window.jspdf) {
+          URL.revokeObjectURL(res.blobUrl);
+          throw new Error("jsPDF not loaded — use System Print Dialog instead");
+        }
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(res.blob);
+        });
+        URL.revokeObjectURL(res.blobUrl);
+
+        const { jsPDF } = window.jspdf;
+        const pxToMm = 0.264583;
+        const pdfW = Math.max(120, res.totalW * pxToMm);
+        const pdfH = Math.max(120, res.totalH * pxToMm);
+        const pdf = new jsPDF({
+          orientation: pdfW >= pdfH ? "landscape" : "portrait",
+          unit: "mm",
+          format: [pdfW, pdfH],
+          compress: true
+        });
+        pdf.addImage(dataUrl, "PNG", 0, 0, pdfW, pdfH, undefined, "FAST");
+        pdf.save(`${currentMap.title.replace(/\s+/g, "_")}_full.pdf`);
+        showToast("Downloaded 1-page expanded PDF");
+      } catch (err) {
+        showToast("PDF export error: " + err.message);
+      }
+    }
+
+    async function exportVectorSVG() {
+      closeModal("modal-export");
+      const snapshotState = JSON.parse(JSON.stringify(currentMap));
+      const prevSelected = selectedNodeId;
+
+      try {
+        selectedNodeId = null;
+        currentMap.nodes.forEach((n) => {
+          n.collapsed = false;
+        });
+        renderNodes();
+
+        const metrics = currentMap.nodes.map((n) => {
+          const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
+          const w = el?.offsetWidth || n.width || 340;
+          const rawLines = String(n.content || "").split(/\r?\n/);
+          const wrapped = [];
+          rawLines.forEach((line) => {
+            if (line.length <= 46) wrapped.push(line);
+            else {
+              for (let i = 0; i < line.length; i += 46) wrapped.push(line.slice(i, i + 46));
+            }
+          });
+          const h = Math.max(el?.offsetHeight || 140, 62 + wrapped.length * 17);
+          return { node: n, w, h, lines: wrapped };
+        });
+
+        const metricById = new Map(metrics.map((m) => [m.node.id, m]));
+        let minX = Infinity,
+          minY = Infinity,
+          maxX = -Infinity,
+          maxY = -Infinity;
+        metrics.forEach((m) => {
+          minX = Math.min(minX, m.node.x - 40);
+          minY = Math.min(minY, m.node.y - 40);
+          maxX = Math.max(maxX, m.node.x + m.w + 40);
+          maxY = Math.max(maxY, m.node.y + m.h + 40);
+        });
+        const w = Math.max(600, maxX - minX);
+        const h = Math.max(400, maxY - minY);
+
+        let svgParts = [
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${w} ${h}" width="${w}" height="${h}" style="font-family:Inter,sans-serif;background:#f8fafc;">`
+        ];
+
+        currentMap.edges.forEach((edge) => {
+          const sM = metricById.get(edge.source);
+          const tM = metricById.get(edge.target);
+          if (!sM || !tM) return;
+          const sx = sM.node.x + sM.w;
+          const sy = sM.node.y + sM.h / 2;
+          const tx = tM.node.x;
+          const ty = tM.node.y + tM.h / 2;
+          const dx = Math.max(50, Math.abs(tx - sx) * 0.45);
+          svgParts.push(
+            `<path d="M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}" fill="none" stroke="${edge.color || "#64748b"}" stroke-width="2.2" ${edge.type === "cross" ? 'stroke-dasharray="6 5"' : ""}/>`
+          );
+        });
+
+        metrics.forEach(({ node: n, w: cw, h: ch, lines }) => {
+          const bodyText = lines
+            .map((l, idx) => `<text x="16" y="${54 + idx * 17}" font-size="11.5" fill="#334155">${escapeHtml(l)}</text>`)
+            .join("");
+          svgParts.push(`
+            <g transform="translate(${n.x},${n.y})">
+              <rect width="${cw}" height="${ch}" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+              <text x="16" y="28" font-weight="bold" font-size="13.5" fill="#0f172a">${escapeHtml(n.title)}</text>
+              <line x1="0" y1="38" x2="${cw}" y2="38" stroke="#e2e8f0" stroke-width="1"/>
+              ${bodyText}
+            </g>
+          `);
+        });
+
+        svgParts.push(`</svg>`);
+        triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.svg`, svgParts.join("\n"), "image/svg+xml");
+        showToast("Exported expanded Vector SVG");
+      } finally {
+        currentMap = snapshotState;
+        selectedNodeId = prevSelected;
         renderAll();
       }
     }

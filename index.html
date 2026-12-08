@@ -3657,3 +3657,2302 @@
     /* =========================================================================
        6. NODE, PAN MODE, LINK, LAYOUT & SEARCH OPERATIONS
        ========================================================================= */
+    function selectNode(id) {
+      selectedNodeId = id;
+      document.querySelectorAll(".node-card").forEach((el) => {
+        el.classList.toggle("selected", el.dataset.id === id);
+      });
+    }
+
+    function togglePanMode(forceVal = null) {
+      panMode = forceVal !== null ? Boolean(forceVal) : !panMode;
+      const shield = document.getElementById("pan-shield");
+      const btnTop = document.getElementById("btn-pan-mode");
+      const btnPad = document.getElementById("btn-pan-pad-toggle");
+      if (shield) shield.classList.toggle("active", panMode);
+      if (btnTop) btnTop.classList.toggle("btn-pan-active", panMode);
+      if (btnPad) {
+        btnPad.classList.toggle("btn-pan-active", panMode);
+        btnPad.textContent = panMode ? "✋ Panning ON" : "✋ Pan Canvas";
+      }
+      if (panMode) showToast("Pan Mode ON: drag anywhere on screen to move background");
+    }
+
+    async function addChildNode(parentId = selectedNodeId) {
+      const parent = currentMap.nodes.find((n) => n.id === parentId) || currentMap.nodes[0];
+      pushHistory();
+      const newId = "n-" + Date.now().toString(36);
+      const siblings = currentMap.edges.filter((e) => e.source === parent?.id && e.type === "tree");
+      const parentW = parent ? parent.width || 340 : 340;
+      const newNode = {
+        id: newId,
+        title: `Sub-Concept ${currentMap.nodes.length + 1}`,
+        color: parent ? parent.color : "blue",
+        x: parent ? parent.x + parentW + 70 : 120,
+        y: parent ? parent.y + siblings.length * 190 : 160,
+        width: 340,
+        height: null,
+        collapsed: false,
+        content: "Write Markdown notes or LaTeX equations like $E = mc^2$ here.",
+        attachments: [],
+        pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+        annotations: []
+      };
+      currentMap.nodes.push(newNode);
+      if (parent) {
+        currentMap.edges.push({
+          id: "e-" + Date.now().toString(36),
+          source: parent.id,
+          target: newId,
+          type: "tree",
+          color: "#64748b",
+          label: ""
+        });
+      }
+      selectedNodeId = newId;
+      await saveMapToDB(currentMap);
+      renderAll();
+    }
+
+    async function addFreeNode() {
+      pushHistory();
+      const newId = "n-" + Date.now().toString(36);
+      const centerX = Math.round(((window.innerWidth / 2 - cam.x) / cam.scale - 170) / 10) * 10;
+      const centerY = Math.round(((window.innerHeight / 2 - cam.y) / cam.scale - 80) / 10) * 10;
+      currentMap.nodes.push({
+        id: newId,
+        title: `Concept Block ${currentMap.nodes.length + 1}`,
+        color: "slate",
+        x: centerX,
+        y: centerY,
+        width: 340,
+        height: null,
+        collapsed: false,
+        content: "Independent research note, theorem, or PDF container.",
+        attachments: [],
+        pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+        annotations: []
+      });
+      selectedNodeId = newId;
+      await saveMapToDB(currentMap);
+      renderAll();
+    }
+
+    function deleteSelectedNode() {
+      if (!selectedNodeId) {
+        showToast("Tap a block first to select it");
+        return;
+      }
+      deleteNode(selectedNodeId);
+    }
+
+    async function deleteNode(id) {
+      if (currentMap.nodes.length <= 1) {
+        showToast("Cannot delete the last block");
+        return;
+      }
+      pushHistory();
+      currentMap.nodes = currentMap.nodes.filter((n) => n.id !== id);
+      currentMap.edges = currentMap.edges.filter((e) => e.source !== id && e.target !== id);
+      if (selectedNodeId === id) {
+        selectedNodeId = currentMap.nodes[0].id;
+      }
+      await saveMapToDB(currentMap);
+      renderAll();
+      showToast("Block deleted");
+    }
+
+    function toggleLinkMode() {
+      linkMode = !linkMode;
+      linkSourceId = null;
+      document.getElementById("btn-link-mode").classList.toggle("btn-active", linkMode);
+      renderNodes();
+      if (linkMode) showToast("Link mode: tap source block, then target block");
+    }
+
+    async function handleLinkClick(nodeId) {
+      if (!linkSourceId) {
+        linkSourceId = nodeId;
+        renderNodes();
+        showToast("Now tap the target block");
+        return;
+      }
+      if (linkSourceId === nodeId) {
+        linkSourceId = null;
+        renderNodes();
+        return;
+      }
+      pushHistory();
+      currentMap.edges.push({
+        id: "e-" + Date.now().toString(36),
+        source: linkSourceId,
+        target: nodeId,
+        type: "cross",
+        color: "#3b82f6",
+        label: ""
+      });
+      linkMode = false;
+      linkSourceId = null;
+      document.getElementById("btn-link-mode").classList.remove("btn-active");
+      await saveMapToDB(currentMap);
+      renderAll();
+      showToast("Cross-link created");
+    }
+
+    async function toggleExpandAll(expand) {
+      pushHistory();
+      currentMap.nodes.forEach((n) => (n.collapsed = !expand));
+      await saveMapToDB(currentMap);
+      renderAll();
+    }
+
+    function handleSearch(val) {
+      searchQuery = val;
+      renderNodes();
+      const q = val.trim().toLowerCase();
+      if (!q) return;
+      const match = currentMap.nodes.find(
+        (n) =>
+          n.title.toLowerCase().includes(q) ||
+          n.content.toLowerCase().includes(q) ||
+          findGlobalPdfSearchMatches(n, q).length > 0
+      );
+      if (match) {
+        selectNode(match.id);
+        const w = match.width || 340;
+        const h = match.height || 180;
+        cam.x = window.innerWidth / 2 - (match.x + w / 2) * cam.scale;
+        cam.y = window.innerHeight / 2 - (match.y + h / 2) * cam.scale;
+        applyCamera();
+      }
+    }
+
+    async function applyAutoLayout(mode) {
+      closeModal("modal-tidy");
+      if (!currentMap || currentMap.nodes.length === 0) return;
+      pushHistory();
+
+      const nodeById = new Map(currentMap.nodes.map((n) => [n.id, n]));
+      const sizeOf = (n) => {
+        const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
+        const pdfList = getNodePdfAttachments(n);
+        const defaultW = pdfList.length > 0 && !n.collapsed ? 480 : 340;
+        return {
+          w: el?.offsetWidth || n.width || defaultW,
+          h: el?.offsetHeight || (n.collapsed ? 165 : n.height || 235)
+        };
+      };
+
+      const treeEdges = currentMap.edges.filter((e) => e.type !== "cross" && nodeById.has(e.source) && nodeById.has(e.target));
+      const adj = new Map(currentMap.nodes.map((n) => [n.id, []]));
+      const inDeg = new Map(currentMap.nodes.map((n) => [n.id, 0]));
+      treeEdges.forEach((e) => {
+        if (e.source === e.target) return;
+        adj.get(e.source).push(e.target);
+        inDeg.set(e.target, (inDeg.get(e.target) || 0) + 1);
+      });
+
+      const roots = currentMap.nodes.filter((n) => (inDeg.get(n.id) || 0) === 0);
+      if (roots.length === 0) roots.push(currentMap.nodes[0]);
+
+      const depth = new Map();
+      const parentOf = new Map();
+      const visitState = new Map();
+
+      function assignDepth(u, d) {
+        visitState.set(u, 1);
+        depth.set(u, Math.max(depth.get(u) ?? 0, d));
+        for (const v of adj.get(u) || []) {
+          if (visitState.get(v) === 1) continue;
+          if (!parentOf.has(v)) parentOf.set(v, u);
+          assignDepth(v, d + 1);
+        }
+        visitState.set(u, 2);
+      }
+
+      roots.forEach((r) => {
+        if (!depth.has(r.id)) assignDepth(r.id, 0);
+      });
+      currentMap.nodes.forEach((n) => {
+        if (!depth.has(n.id)) assignDepth(n.id, 0);
+      });
+
+      if (mode === "radial") {
+        const root = roots[0];
+        const rootSz = sizeOf(root);
+        root.x = 640;
+        root.y = 460;
+        const layers = new Map();
+        currentMap.nodes.forEach((n) => {
+          if (n.id === root.id) return;
+          const d = Math.max(1, depth.get(n.id) || 1);
+          if (!layers.has(d)) layers.set(d, []);
+          layers.get(d).push(n);
+        });
+        [...layers.keys()].sort((a, b) => a - b).forEach((d) => {
+          const ring = layers.get(d);
+          const maxDiag = Math.max(...ring.map((n) => Math.hypot(sizeOf(n).w, sizeOf(n).h)));
+          const minCircumference = ring.length * (maxDiag + 44);
+          const radius = Math.max(d * 460, minCircumference / (2 * Math.PI));
+          ring.forEach((n, idx) => {
+            const angle = (2 * Math.PI * idx) / ring.length - Math.PI / 2;
+            const sz = sizeOf(n);
+            n.x = Math.round(root.x + rootSz.w / 2 + radius * Math.cos(angle) - sz.w / 2);
+            n.y = Math.round(root.y + rootSz.h / 2 + radius * Math.sin(angle) - sz.h / 2);
+          });
+        });
+      } else {
+        const layersMap = new Map();
+        currentMap.nodes.forEach((n) => {
+          const d = depth.get(n.id) || 0;
+          if (!layersMap.has(d)) layersMap.set(d, []);
+          layersMap.get(d).push(n);
+        });
+        const sortedDepths = [...layersMap.keys()].sort((a, b) => a - b);
+
+        sortedDepths.forEach((d) => {
+          layersMap.get(d).sort((a, b) => (mode === "vertical" ? a.x - b.x : a.y - b.y));
+        });
+
+        for (let pass = 0; pass < 4; pass++) {
+          for (let i = 1; i < sortedDepths.length; i++) {
+            const prevLayer = layersMap.get(sortedDepths[i - 1]);
+            const prevIdx = new Map(prevLayer.map((n, idx) => [n.id, idx]));
+            const curLayer = layersMap.get(sortedDepths[i]);
+            curLayer.sort((a, b) => {
+              const pa = parentOf.has(a.id) ? prevIdx.get(parentOf.get(a.id)) ?? 0 : 0;
+              const pb = parentOf.has(b.id) ? prevIdx.get(parentOf.get(b.id)) ?? 0 : 0;
+              return pa - pb;
+            });
+          }
+        }
+
+        const gapPrimary = mode === "vertical" ? 95 : 110;
+        const gapSecondary = 36;
+
+        if (mode === "vertical") {
+          let curY = 120;
+          sortedDepths.forEach((d) => {
+            const layerNodes = layersMap.get(d);
+            let curX = 80;
+            let maxH = 0;
+            layerNodes.forEach((n) => {
+              const sz = sizeOf(n);
+              n.x = Math.round(curX);
+              n.y = Math.round(curY);
+              curX += sz.w + gapSecondary;
+              maxH = Math.max(maxH, sz.h);
+            });
+            curY += maxH + gapPrimary;
+          });
+        } else {
+          let curX = 80;
+          const posY = new Map();
+          sortedDepths.forEach((d, layerIdx) => {
+            const layerNodes = layersMap.get(d);
+            let maxW = 0;
+            layerNodes.forEach((n) => {
+              maxW = Math.max(maxW, sizeOf(n).w);
+            });
+
+            if (layerIdx === 0) {
+              let yCursor = 120;
+              layerNodes.forEach((n) => {
+                const sz = sizeOf(n);
+                posY.set(n.id, yCursor);
+                yCursor += sz.h + gapSecondary;
+              });
+            } else {
+              const desired = layerNodes.map((n) => {
+                const sz = sizeOf(n);
+                const pId = parentOf.get(n.id);
+                const pNode = pId ? nodeById.get(pId) : null;
+                const targetCenter = pNode ? (posY.get(pNode.id) ?? 120) + sizeOf(pNode).h / 2 : 120;
+                return { node: n, sz, top: targetCenter - sz.h / 2 };
+              });
+              desired.sort((a, b) => a.top - b.top);
+              let minAllowedTop = 100;
+              desired.forEach((item) => {
+                const placedTop = Math.max(minAllowedTop, item.top);
+                posY.set(item.node.id, placedTop);
+                minAllowedTop = placedTop + item.sz.h + gapSecondary;
+              });
+            }
+
+            layerNodes.forEach((n) => {
+              n.x = Math.round(curX);
+              n.y = Math.round(posY.get(n.id) ?? 120);
+            });
+            curX += maxW + gapPrimary;
+          });
+        }
+      }
+
+      await saveMapToDB(currentMap);
+      renderAll();
+      fitView();
+      showToast(`Applied ${mode} clash-free layout`);
+    }
+
+    function adjustZoom(delta) {
+      const next = Math.min(2.0, Math.max(0.25, cam.scale + delta));
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      cam.x = cx - ((cx - cam.x) / cam.scale) * next;
+      cam.y = cy - ((cy - cam.y) / cam.scale) * next;
+      cam.scale = next;
+      applyCamera();
+    }
+
+    function fitView() {
+      if (!currentMap || currentMap.nodes.length === 0) return;
+
+      // Normalize stray off-canvas coordinates if a block drifted far away
+      const validNodes = currentMap.nodes.filter((n) => Number.isFinite(n.x) && Number.isFinite(n.y));
+      if (validNodes.length === 0) return;
+
+      const sortedX = [...validNodes].map((n) => n.x).sort((a, b) => a - b);
+      const sortedY = [...validNodes].map((n) => n.y).sort((a, b) => a - b);
+      const medX = sortedX[Math.floor(sortedX.length / 2)];
+      const medY = sortedY[Math.floor(sortedY.length / 2)];
+
+      let shiftedAny = false;
+      validNodes.forEach((n) => {
+        if (Math.abs(n.x - medX) > 4500 || Math.abs(n.y - medY) > 4500) {
+          n.x = Math.round(medX + (Math.random() - 0.5) * 240);
+          n.y = Math.round(medY + (Math.random() - 0.5) * 240);
+          shiftedAny = true;
+        }
+      });
+      if (shiftedAny) renderNodes();
+
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      validNodes.forEach((n) => {
+        const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
+        const w = el ? el.offsetWidth : n.width || 340;
+        const h = el ? el.offsetHeight : n.height || 180;
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + w);
+        maxY = Math.max(maxY, n.y + h);
+      });
+
+      const contentW = Math.max(260, maxX - minX);
+      const contentH = Math.max(180, maxY - minY);
+      const topChromeOffset = window.innerWidth < 680 ? 102 : 92;
+      const bottomOffset = window.innerWidth < 680 ? 116 : 64;
+      const sidePad = window.innerWidth < 680 ? 24 : 56;
+
+      const availW = Math.max(240, window.innerWidth - sidePad * 2);
+      const availH = Math.max(200, window.innerHeight - topChromeOffset - bottomOffset);
+
+      const rawScale = Math.min(availW / contentW, availH / contentH);
+      const scale = Math.min(1.05, Math.max(0.45, rawScale));
+
+      cam.scale = scale;
+      cam.x = Math.round((window.innerWidth - contentW * scale) / 2 - minX * scale);
+      cam.y = Math.round(topChromeOffset + (availH - contentH * scale) / 2 - minY * scale);
+      applyCamera();
+    }
+
+    /* =========================================================================
+       7. BLOCK EDITOR, READER & FILE ATTACHMENTS
+       ========================================================================= */
+    function openBlockEditor(nodeId) {
+      const node = currentMap.nodes.find((n) => n.id === nodeId);
+      if (!node) return;
+      editingNodeId = nodeId;
+      document.getElementById("edit-node-title").value = node.title;
+      document.getElementById("edit-node-content").value = node.content;
+
+      const picker = document.getElementById("edit-color-picker");
+      picker.innerHTML = "";
+      const colorHex = {
+        blue: "#2563eb",
+        green: "#10b981",
+        purple: "#8b5cf6",
+        amber: "#f59e0b",
+        rose: "#f43f5e",
+        slate: "#334155"
+      };
+      COLORS.forEach((c) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn";
+        btn.style.background = colorHex[c];
+        btn.style.width = "32px";
+        btn.style.padding = "0";
+        btn.style.outline = node.color === c ? "2.5px solid #0f172a" : "none";
+        btn.onclick = () => {
+          node.color = c;
+          openBlockEditor(nodeId);
+        };
+        picker.appendChild(btn);
+      });
+
+      renderEditorAttachments(node);
+      updateEditorLivePreview();
+      openModal("modal-editor");
+    }
+
+    function insertEditorSnippet(prefix, suffix) {
+      const ta = document.getElementById("edit-node-content");
+      if (!ta) return;
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? ta.value.length;
+      const selected = ta.value.slice(start, end) || (prefix.includes("$") ? "x^2 + y^2 = z^2" : "text");
+      const replacement = `${prefix}${selected}${suffix}`;
+      ta.value = ta.value.slice(0, start) + replacement + ta.value.slice(end);
+      ta.focus();
+      ta.selectionStart = start + prefix.length;
+      ta.selectionEnd = start + prefix.length + selected.length;
+      updateEditorLivePreview();
+    }
+
+    function updateEditorLivePreview() {
+      const ta = document.getElementById("edit-node-content");
+      const prev = document.getElementById("edit-node-preview");
+      if (!ta || !prev) return;
+      prev.innerHTML = renderMarkdownAndMath(ta.value);
+    }
+
+    async function deleteEditingNode() {
+      if (!editingNodeId) return;
+      const targetId = editingNodeId;
+      closeModal("modal-editor");
+      await deleteNode(targetId);
+    }
+
+    function applyEditorSizePreset(w, h) {
+      const node = currentMap.nodes.find((n) => n.id === editingNodeId);
+      if (!node) return;
+      node.width = w;
+      node.height = h;
+      node.collapsed = false;
+      showToast(`Card size set to ${w}px`);
+    }
+
+    function renderEditorAttachments(node) {
+      const list = document.getElementById("edit-attachments-list");
+      list.innerHTML = "";
+      (node.attachments || []).forEach((att, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "att-chip";
+        chip.innerHTML = `<span>📎 ${escapeHtml(att.name)}</span> <strong style="color:#ef4444; margin-left:4px;">✕</strong>`;
+        chip.onclick = () => {
+          node.attachments.splice(idx, 1);
+          renderEditorAttachments(node);
+        };
+        list.appendChild(chip);
+      });
+    }
+
+    async function saveEditedNode() {
+      const node = currentMap.nodes.find((n) => n.id === editingNodeId);
+      if (!node) return;
+      pushHistory();
+      node.title = document.getElementById("edit-node-title").value.trim() || "Untitled Block";
+      node.content = document.getElementById("edit-node-content").value;
+      await saveMapToDB(currentMap);
+      closeModal("modal-editor");
+      renderAll();
+      showToast("Block saved");
+    }
+
+    function openBlockReader(nodeId) {
+      const node = currentMap.nodes.find((n) => n.id === nodeId);
+      if (!node) return;
+      document.getElementById("reader-title").textContent = node.title;
+      document.getElementById("reader-body").innerHTML = renderMarkdownAndMath(node.content);
+      document.getElementById("reader-edit-btn").onclick = () => {
+        closeModal("modal-reader");
+        openBlockEditor(nodeId);
+      };
+      openModal("modal-reader");
+    }
+
+    function triggerAttachFile() {
+      document.getElementById("attach-file-input").click();
+    }
+
+    async function handleManualAttach(e) {
+      if (e.target.files && e.target.files.length > 0 && editingNodeId) {
+        await attachFilesToNode(editingNodeId, e.target.files);
+        const node = currentMap.nodes.find((n) => n.id === editingNodeId);
+        if (node) renderEditorAttachments(node);
+        e.target.value = "";
+      }
+    }
+
+    async function handleQuickCardPdfAttach(e) {
+      if (e.target.files && e.target.files.length > 0 && quickPdfTargetNodeId) {
+        await attachFilesToNode(quickPdfTargetNodeId, e.target.files);
+        quickPdfTargetNodeId = null;
+        e.target.value = "";
+      }
+    }
+
+    async function attachFilesToNode(nodeId, fileList) {
+      const node = currentMap.nodes.find((n) => n.id === nodeId);
+      if (!node) return;
+      pushHistory();
+      node.attachments = node.attachments || [];
+      const accountKey = getCurrentAccountKey();
+
+      for (const file of fileList) {
+        const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+        if (isPdf) {
+          const pdfId = "pdf-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+          const arrayBuffer = await file.arrayBuffer();
+          await putPdfBinaryInDB(pdfId, arrayBuffer, file.name, accountKey);
+          node.attachments.push({
+            pdfId,
+            name: file.name,
+            type: "application/pdf",
+            size: arrayBuffer.byteLength
+          });
+          node.collapsed = false;
+          if (!node.width || node.width < 460) node.width = 480;
+          if (!node.height || node.height < 480) node.height = 540;
+          node.pdfState = node.pdfState || { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false };
+          const pdfs = getNodePdfAttachments(node);
+          node.pdfState.activeIdx = Math.max(0, pdfs.length - 1);
+          node.pdfState.page = 1;
+
+          if (getActiveAccount()) {
+            uploadPdfBinaryToDrive(pdfId, arrayBuffer, file.name);
+          }
+        } else {
+          const dataUrl = await readFileAsDataURL(file);
+          node.attachments.push({
+            name: file.name,
+            type: file.type || "application/octet-stream",
+            dataUrl
+          });
+        }
+      }
+      await saveMapToDB(currentMap);
+      renderAll();
+      showToast(`Attached ${fileList.length} file(s)`);
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function previewAttachment(nodeId, idx) {
+      const node = currentMap.nodes.find((n) => n.id === nodeId);
+      const att = node?.attachments?.[idx];
+      if (!att) return;
+
+      if (att.type === "application/pdf" || att.name.toLowerCase().endsWith(".pdf")) {
+        openFullscreenPdfModal(node, att, idx);
+        return;
+      }
+
+      document.getElementById("reader-title").textContent = att.name;
+      const body = document.getElementById("reader-body");
+      if (att.type.startsWith("image/")) {
+        body.innerHTML = `<img src="${att.dataUrl}" style="max-width:100%; border-radius:10px;" />`;
+      } else {
+        body.innerHTML = `<p>File ready to download: <strong>${escapeHtml(att.name)}</strong></p><a class="btn btn-blue" href="${att.dataUrl}" download="${escapeHtml(att.name)}">⬇ Download File</a>`;
+      }
+      openModal("modal-reader");
+    }
+
+    /* =========================================================================
+       8. VAULT, RENAME & OUTLINER
+       ========================================================================= */
+    function openVaultModal() {
+      const acc = getActiveAccount();
+      document.getElementById("vault-modal-title").textContent = acc
+        ? `📁 Vault (${acc.email.split("@")[0]})`
+        : "📁 Local Offline Vault";
+      document.getElementById("vault-cloud-status").textContent = acc
+        ? `Isolated Cloud Vault: ${acc.email}`
+        : "Offline Local Workspace (local)";
+      renderVaultList();
+      openModal("modal-vault");
+    }
+
+    function renderVaultList() {
+      const list = document.getElementById("vault-maps-list");
+      list.innerHTML = "";
+      maps.forEach((m) => {
+        const row = document.createElement("div");
+        row.className = "menu-item";
+        if (m.id === currentMap.id) row.style.borderColor = "#2563eb";
+        row.innerHTML = `
+          <div style="flex:1; min-width:0;" onclick="switchMap('${m.id}')">
+            <div class="menu-item-title" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(m.title)} ${m.id === currentMap.id ? "• Active" : ""}</div>
+            <div class="menu-item-sub">${m.nodes.length} blocks • Updated ${new Date(m.updatedAt).toLocaleDateString()}</div>
+          </div>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button class="btn" title="Rename Mind Map" onclick="event.stopPropagation(); openRenameMapModal('${m.id}')">✏️</button>
+            ${maps.length > 1 ? `<button class="btn" title="Delete Mind Map" onclick="event.stopPropagation(); removeMap('${m.id}')">🗑️</button>` : ""}
+          </div>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function openRenameMapModal(mapId) {
+      const target = maps.find((m) => m.id === mapId);
+      if (!target) return;
+      renamingMapId = mapId;
+      const inp = document.getElementById("rename-map-input");
+      inp.value = target.title;
+      openModal("modal-rename-map");
+      setTimeout(() => {
+        inp.focus();
+        inp.select();
+      }, 40);
+    }
+
+    async function confirmRenameMap() {
+      const target = maps.find((m) => m.id === renamingMapId);
+      if (!target) {
+        closeModal("modal-rename-map");
+        return;
+      }
+      const newTitle = document.getElementById("rename-map-input").value.trim();
+      if (!newTitle) {
+        showToast("Please enter a valid title");
+        return;
+      }
+      target.title = newTitle;
+      await saveMapToDB(target, true);
+      if (currentMap && currentMap.id === target.id) {
+        currentMap.title = newTitle;
+        document.getElementById("btn-current-map").textContent = newTitle;
+      }
+      closeModal("modal-rename-map");
+      renderVaultList();
+      showToast(`Renamed to "${newTitle}"`);
+    }
+
+    async function switchMap(mapId) {
+      const found = maps.find((m) => m.id === mapId);
+      if (!found) return;
+      currentMap = found;
+      selectedNodeId = currentMap.nodes[0]?.id || null;
+      undoStack = [];
+      redoStack = [];
+      closeModal("modal-vault");
+      renderAll();
+      fitView();
+    }
+
+    async function createNewMap() {
+      try {
+        const input = document.getElementById("new-map-title");
+        const title = (input?.value || "").trim() || `Research Map ${maps.length + 1}`;
+        if (input) input.value = "";
+        const accountKey = getCurrentAccountKey();
+        const newMap = {
+          id: "map-" + Date.now().toString(36),
+          accountKey,
+          title,
+          updatedAt: Date.now(),
+          nodes: [
+            {
+              id: "n-root-" + Date.now().toString(36),
+              title,
+              color: "blue",
+              x: 100,
+              y: 220,
+              width: 340,
+              height: null,
+              collapsed: false,
+              content: "Central thesis or research question. Use **+ Child** to branch concepts.",
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+              annotations: []
+            }
+          ],
+          edges: []
+        };
+        await saveMapToDB(newMap, false);
+        await switchMap(newMap.id);
+        if (getActiveAccount()) {
+          fullVaultSyncWithDrive(false).catch(() => {});
+        }
+        showToast(`Created "${title}"`);
+      } catch (err) {
+        console.error("Create map failed:", err);
+        showToast("Could not create map: " + err.message);
+      }
+    }
+
+    async function removeMap(mapId) {
+      await deleteMapFromDB(mapId);
+      if (currentMap.id === mapId && maps[0]) {
+        await switchMap(maps[0].id);
+      }
+      renderVaultList();
+      if (getActiveAccount()) fullVaultSyncWithDrive(false);
+    }
+
+    async function pullVaultFromDriveManual() {
+      if (!getActiveAccount()) {
+        showToast("Sign in to Google Drive first");
+        return;
+      }
+      await fullVaultSyncWithDrive(true);
+      renderVaultList();
+    }
+
+    function renderOutliner() {
+      const list = document.getElementById("outliner-list");
+      list.innerHTML = "";
+      const visited = new Set();
+
+      function walk(node, depth) {
+        if (!node || visited.has(node.id)) return;
+        visited.add(node.id);
+        const row = document.createElement("div");
+        row.className = `outliner-row ${node.id === selectedNodeId ? "selected" : ""}`;
+        row.style.paddingLeft = `${10 + depth * 22}px`;
+        row.innerHTML = `
+          <span style="color:#64748b;">${depth === 0 ? "◉" : "↳"}</span>
+          <span style="font-weight:600; flex:1;">${escapeHtml(node.title)}</span>
+          <button class="btn" style="height:26px; font-size:11px;" onclick="event.stopPropagation(); openBlockEditor('${node.id}')">Edit</button>
+        `;
+        row.onclick = () => {
+          selectNode(node.id);
+          closeModal("modal-outliner");
+          const w = node.width || 340;
+          const h = node.height || 180;
+          cam.x = window.innerWidth / 2 - (node.x + w / 2) * cam.scale;
+          cam.y = window.innerHeight / 2 - (node.y + h / 2) * cam.scale;
+          applyCamera();
+        };
+        list.appendChild(row);
+
+        currentMap.edges
+          .filter((e) => e.type !== "cross" && e.source === node.id)
+          .forEach((e) => {
+            const child = currentMap.nodes.find((n) => n.id === e.target);
+            if (child) walk(child, depth + 1);
+          });
+      }
+
+      currentMap.nodes.forEach((n) => walk(n, 0));
+    }
+
+    /* =========================================================================
+       9. PER-ACCOUNT GOOGLE DRIVE VAULT & TWO-TIER BINARY PDF SYNC
+       ========================================================================= */
+    function getActiveAccount() {
+      if (!activeDriveEmail) return null;
+      return driveAccounts.find((a) => a.email === activeDriveEmail) || null;
+    }
+
+    function updateDriveStatusUI(state, msg) {
+      const dot = document.getElementById("drive-status-dot");
+      const label = document.getElementById("drive-btn-label");
+      const syncBtn = document.getElementById("btn-sync-now");
+      const log = document.getElementById("drive-sync-log");
+      const acc = getActiveAccount();
+
+      dot.className = "status-dot";
+      if (state === "connected") {
+        dot.classList.add("connected");
+        if (label) label.textContent = acc ? acc.email.split("@")[0] : "☁️ Synced";
+      } else if (state === "syncing") {
+        dot.classList.add("syncing");
+        if (label) label.textContent = "Syncing...";
+      } else if (state === "error") {
+        dot.classList.add("error");
+        if (label) label.textContent = "⚠️ Sync";
+      } else {
+        if (label) label.textContent = "☁️ Drive Sync";
+      }
+      if (syncBtn) syncBtn.disabled = !acc;
+      if (log && msg) log.innerHTML = msg;
+    }
+
+    function openDriveModal() {
+      document.getElementById("oauth-client-id-input").value = getClientId();
+      renderDriveAccounts();
+      openModal("modal-drive");
+    }
+
+    function toggleClientIdSetup() {
+      const box = document.getElementById("client-id-box");
+      box.style.display = box.style.display === "none" ? "block" : "none";
+    }
+
+    function saveClientId() {
+      const val = document.getElementById("oauth-client-id-input").value.trim();
+      if (!val) return;
+      localStorage.setItem("rectmap_oauth_client_id", val);
+      tokenClient = null;
+      showToast("OAuth Client ID saved");
+    }
+
+    function resetDefaultClientId() {
+      localStorage.setItem("rectmap_oauth_client_id", DEFAULT_CLIENT_ID);
+      document.getElementById("oauth-client-id-input").value = DEFAULT_CLIENT_ID;
+      tokenClient = null;
+      showToast("Restored default Client ID");
+    }
+
+    function renderDriveAccounts() {
+      const container = document.getElementById("drive-accounts-section");
+      const isLocalActive = !activeDriveEmail;
+      let html = `
+        <div class="account-card ${isLocalActive ? "active" : ""}">
+          <div style="min-width:0; flex:1;">
+            <div style="font-weight:700; font-size:13px;">Offline Local Workspace (local)</div>
+            <div style="font-size:11px; color:var(--text-muted);">${isLocalActive ? "Active device-only vault" : "Isolated device-only vault"}</div>
+          </div>
+          ${!isLocalActive ? `<button class="btn" onclick="switchToLocalWorkspace()">Switch</button>` : ""}
+        </div>
+      `;
+
+      driveAccounts.forEach((acc) => {
+        const isActive = acc.email === activeDriveEmail;
+        html += `
+          <div class="account-card ${isActive ? "active" : ""}">
+            <div style="min-width:0; flex:1;">
+              <div style="font-weight:700; font-size:13px; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(acc.email)}</div>
+              <div style="font-size:11px; color:var(--text-muted);">${isActive ? "Active Isolated Cloud Vault" : "Isolated Cloud Vault"}</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              ${!isActive ? `<button class="btn" onclick="switchDriveAccount('${acc.email}')">Switch</button>` : ""}
+              <button class="btn" onclick="signOutDriveAccount('${acc.email}')">Sign out</button>
+            </div>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+    }
+
+    async function switchToLocalWorkspace() {
+      activeDriveEmail = "";
+      localStorage.setItem("rectmap_active_drive_email", "");
+      renderDriveAccounts();
+      updateDriveStatusUI("offline", "Switched to <strong>Offline Local Workspace (local)</strong>.");
+      await switchActiveNamespace("local");
+    }
+
+    async function switchDriveAccount(email) {
+      activeDriveEmail = email;
+      localStorage.setItem("rectmap_active_drive_email", email);
+      renderDriveAccounts();
+      await switchActiveNamespace(`acct_${email.toLowerCase()}`);
+      await fullVaultSyncWithDrive(true);
+    }
+
+    async function signOutDriveAccount(email) {
+      driveAccounts = driveAccounts.filter((a) => a.email !== email);
+      localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
+      if (activeDriveEmail === email) {
+        activeDriveEmail = driveAccounts[0]?.email || "";
+        localStorage.setItem("rectmap_active_drive_email", activeDriveEmail);
+        await switchActiveNamespace(activeDriveEmail ? `acct_${activeDriveEmail.toLowerCase()}` : "local");
+      }
+      renderDriveAccounts();
+      updateDriveStatusUI(activeDriveEmail ? "connected" : "offline", "Signed out.");
+    }
+
+    function signInWithGoogle(interactive = true) {
+      if (!window.google || !google.accounts || !google.accounts.oauth2) {
+        if (interactive) {
+          updateDriveStatusUI("error", "Google Identity script still loading. Check internet and try again.");
+        }
+        return;
+      }
+      const clientId = getClientId();
+      const currentAcc = getActiveAccount();
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: DRIVE_SCOPE,
+        hint: currentAcc ? currentAcc.email : undefined,
+        callback: async (resp) => {
+          if (resp.error) {
+            if (interactive) updateDriveStatusUI("error", `Auth error: ${resp.error}`);
+            return;
+          }
+          const accessToken = resp.access_token;
+          const expiresAt = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
+
+          try {
+            const uRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+              headers: { Authorization: `Bearer ${accessToken}` }
+            });
+            const uData = await uRes.json();
+            const email = uData.email || currentAcc?.email || "google-user@gmail.com";
+
+            const existingIdx = driveAccounts.findIndex((a) => a.email === email);
+            const record = { email, accessToken, expiresAt };
+            if (existingIdx >= 0) driveAccounts[existingIdx] = record;
+            else driveAccounts.push(record);
+
+            activeDriveEmail = email;
+            localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
+            localStorage.setItem("rectmap_active_drive_email", email);
+
+            renderDriveAccounts();
+            await switchActiveNamespace(`acct_${email.toLowerCase()}`);
+            updateDriveStatusUI("connected", `Syncing isolated vault for <strong>${escapeHtml(email)}</strong>...`);
+            await fullVaultSyncWithDrive(false);
+          } catch (err) {
+            if (interactive) updateDriveStatusUI("error", "Failed to fetch profile: " + err.message);
+          }
+        }
+      });
+      tokenClient.requestAccessToken({
+        prompt: interactive ? "select_account" : ""
+      });
+    }
+
+    function trySilentTokenRefresh() {
+      return new Promise((resolve) => {
+        const acc = getActiveAccount();
+        if (!acc) return resolve(false);
+        if (Date.now() < acc.expiresAt - 60000) return resolve(true);
+        if (!window.google || !google.accounts || !google.accounts.oauth2) return resolve(false);
+
+        let settled = false;
+        const finish = (ok) => {
+          if (!settled) {
+            settled = true;
+            resolve(ok);
+          }
+        };
+        setTimeout(() => finish(false), 6000);
+
+        const silentClient = google.accounts.oauth2.initTokenClient({
+          client_id: getClientId(),
+          scope: DRIVE_SCOPE,
+          hint: acc.email,
+          callback: (resp) => {
+            if (resp && resp.access_token) {
+              acc.accessToken = resp.access_token;
+              acc.expiresAt = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
+              localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
+              finish(true);
+            } else {
+              finish(false);
+            }
+          }
+        });
+        silentClient.requestAccessToken({ prompt: "" });
+      });
+    }
+
+    async function ensureValidAccessToken() {
+      const acc = getActiveAccount();
+      if (!acc) return null;
+      if (Date.now() < acc.expiresAt - 60000) return acc.accessToken;
+      const refreshed = await trySilentTokenRefresh();
+      return refreshed ? getActiveAccount()?.accessToken || null : null;
+    }
+
+    function scheduleDriveSync() {
+      clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = setTimeout(() => {
+        fullVaultSyncWithDrive(false);
+      }, 2500);
+    }
+
+    async function ensureDriveFolder(token, email) {
+      if (folderIdByAccount.has(email)) return folderIdByAccount.get(email);
+      const q = encodeURIComponent(`name='${VAULT_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (data.files && data.files.length > 0) {
+        folderIdByAccount.set(email, data.files[0].id);
+        return data.files[0].id;
+      }
+
+      const createRes = await fetch("https://www.googleapis.com/drive/v3/files", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          name: VAULT_FOLDER_NAME,
+          mimeType: "application/vnd.google-apps.folder"
+        })
+      });
+      const created = await createRes.json();
+      folderIdByAccount.set(email, created.id);
+      return created.id;
+    }
+
+    async function uploadJsonToDriveFolder(token, folderId, fileName, jsonObj) {
+      const q = encodeURIComponent(`name='${fileName}' and '${folderId}' in parents and trashed=false`);
+      const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const searchData = await searchRes.json();
+      const existingFile = searchData.files?.[0];
+
+      const metadata = existingFile
+        ? { name: fileName, mimeType: "application/json" }
+        : { name: fileName, parents: [folderId], mimeType: "application/json" };
+
+      const boundary = "rectmap_json_" + Date.now();
+      const body =
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+        JSON.stringify(metadata) +
+        `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n` +
+        JSON.stringify(jsonObj) +
+        `\r\n--${boundary}--`;
+
+      const url = existingFile
+        ? `https://www.googleapis.com/upload/drive/v3/files/${existingFile.id}?uploadType=multipart`
+        : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+
+      const upRes = await fetch(url, {
+        method: existingFile ? "PATCH" : "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": `multipart/related; boundary=${boundary}`
+        },
+        body
+      });
+      if (!upRes.ok) throw new Error(`HTTP ${upRes.status}`);
+    }
+
+    async function uploadPdfBinaryToDrive(pdfId, arrayBuffer, originalName) {
+      const acc = getActiveAccount();
+      if (!acc) return;
+      const token = await ensureValidAccessToken();
+      if (!token) return;
+      try {
+        const folderId = await ensureDriveFolder(token, acc.email);
+        const fileName = `${pdfId}.pdf`;
+        const q = encodeURIComponent(`name='${fileName}' and '${folderId}' in parents and trashed=false`);
+        const sRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const sData = await sRes.json();
+        if (sData.files && sData.files.length > 0) return;
+
+        const metadata = {
+          name: fileName,
+          parents: [folderId],
+          mimeType: "application/pdf",
+          description: originalName || fileName
+        };
+        const form = new FormData();
+        form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+        form.append("file", new Blob([arrayBuffer], { type: "application/pdf" }));
+
+        await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: form
+        });
+      } catch (e) {
+        console.warn("Background PDF binary Drive upload warning:", e);
+      }
+    }
+
+    async function fetchPdfBinaryFromDrive(pdfId, fileName, notify = false) {
+      const acc = getActiveAccount();
+      if (!acc) return null;
+      const token = await ensureValidAccessToken();
+      if (!token) return null;
+      const key = `${getCurrentAccountKey()}::${pdfId}`;
+      if (pdfFetchingSet.has(key)) return null;
+      pdfFetchingSet.add(key);
+
+      try {
+        if (notify) showToast(`Fetching ${fileName} from Drive...`);
+        const folderId = await ensureDriveFolder(token, acc.email);
+        const targetName = `${pdfId}.pdf`;
+        const q = encodeURIComponent(`name='${targetName}' and '${folderId}' in parents and trashed=false`);
+        const sRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const sData = await sRes.json();
+        const fileObj = sData.files?.[0];
+        if (!fileObj) return null;
+
+        const binRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileObj.id}?alt=media`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!binRes.ok) return null;
+        const arrayBuffer = await binRes.arrayBuffer();
+        await putPdfBinaryInDB(pdfId, arrayBuffer, fileName, getCurrentAccountKey());
+        if (notify) showToast(`Downloaded ${fileName}`);
+        return arrayBuffer;
+      } catch (e) {
+        return null;
+      } finally {
+        pdfFetchingSet.delete(key);
+      }
+    }
+
+    async function fullVaultSyncWithDrive(notify = false) {
+      const acc = getActiveAccount();
+      if (!acc || isSyncingNow) return;
+
+      const token = await ensureValidAccessToken();
+      if (!token) {
+        updateDriveStatusUI("error", "Session expired — tap <strong>+ Sign in with Google</strong> to refresh.");
+        return;
+      }
+
+      isSyncingNow = true;
+      const accountKey = getCurrentAccountKey();
+      updateDriveStatusUI("syncing", `Syncing <strong>${escapeHtml(acc.email)}</strong> vault...`);
+
+      try {
+        const folderId = await ensureDriveFolder(token, acc.email);
+        const delSet = getDeletedIdsSet(accountKey);
+
+        // 1. Fetch remote vault-index.json if present
+        let remoteDeleted = [];
+        const idxQ = encodeURIComponent(`name='${VAULT_INDEX_FILE}' and '${folderId}' in parents and trashed=false`);
+        const idxRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${idxQ}&fields=files(id)`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const idxData = await idxRes.json();
+        if (idxData.files?.[0]) {
+          const mRes = await fetch(`https://www.googleapis.com/drive/v3/files/${idxData.files[0].id}?alt=media`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (mRes.ok) {
+            const manifest = await mRes.json();
+            if (Array.isArray(manifest?.deletedIds)) {
+              remoteDeleted = manifest.deletedIds;
+              remoteDeleted.forEach((id) => delSet.add(id));
+              saveDeletedIdsSet(delSet, accountKey);
+            }
+          }
+        }
+
+        // 2. List all remote map-*.json files
+        const filesQ = encodeURIComponent(`'${folderId}' in parents and name contains 'map-' and trashed=false`);
+        const filesRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${filesQ}&fields=files(id,name)`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const filesData = await filesRes.json();
+        const remoteFiles = Array.isArray(filesData?.files) ? filesData.files : [];
+
+        const remoteById = new Map();
+        for (const f of remoteFiles) {
+          if (!f.name.endsWith(".json")) continue;
+          const rMapRes = await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (!rMapRes.ok) continue;
+          const rMap = await rMapRes.json();
+          if (!rMap || !rMap.id || !Array.isArray(rMap.nodes)) continue;
+          rMap.edges = Array.isArray(rMap.edges) ? rMap.edges : [];
+          rMap.nodes.forEach((n) => {
+            n.attachments = Array.isArray(n.attachments) ? n.attachments : [];
+            n.annotations = Array.isArray(n.annotations) ? n.annotations : [];
+          });
+          if (delSet.has(rMap.id)) continue;
+          remoteById.set(rMap.id, rMap);
+        }
+
+        // Remove locally deleted maps that were deleted on another device
+        for (const localM of [...maps]) {
+          if (delSet.has(localM.id)) {
+            await deleteMapFromDB(localM.id, accountKey);
+          }
+        }
+
+        // 3. Two-way merge by updatedAt
+        for (const [id, rMap] of remoteById.entries()) {
+          const lMap = maps.find((m) => m.id === id);
+          if (!lMap || (rMap.updatedAt || 0) > (lMap.updatedAt || 0) + 1500) {
+            rMap.accountKey = accountKey;
+            await saveMapToDB(rMap, false, true);
+            if (currentMap && currentMap.id === id) {
+              currentMap = rMap;
+            }
+          }
+        }
+
+        for (const lMap of maps) {
+          if (delSet.has(lMap.id)) continue;
+          const rMap = remoteById.get(lMap.id);
+          if (!rMap || (lMap.updatedAt || 0) > (rMap.updatedAt || 0) + 1500) {
+            await uploadJsonToDriveFolder(token, folderId, `${lMap.id}.json`, lMap);
+          }
+        }
+
+        // 4. Update vault-index.json manifest
+        await uploadJsonToDriveFolder(token, folderId, VAULT_INDEX_FILE, {
+          accountEmail: acc.email,
+          updatedAt: Date.now(),
+          deletedIds: [...delSet],
+          mapSummaries: maps.map((m) => ({ id: m.id, title: m.title, updatedAt: m.updatedAt }))
+        });
+
+        renderAll();
+        updateDriveStatusUI("connected", `Synced ${maps.length} map(s) for <strong>${escapeHtml(acc.email)}</strong> at ${new Date().toLocaleTimeString()}`);
+        if (notify) showToast("Vault synced with Google Drive");
+      } catch (err) {
+        updateDriveStatusUI("error", `Sync error: ${escapeHtml(err.message)}`);
+      } finally {
+        isSyncingNow = false;
+      }
+    }
+
+    /* =========================================================================
+       10. ROUND-TRIP EXPORT & UNIVERSAL MULTI-FORMAT IMPORT
+       ========================================================================= */
+    function openImportModal() {
+      setImportMode("new");
+      openModal("modal-import");
+    }
+
+    function setImportMode(mode) {
+      importMode = mode;
+      document.getElementById("import-mode-new").classList.toggle("active", mode === "new");
+      document.getElementById("import-mode-attach").classList.toggle("active", mode === "attach");
+    }
+
+    function triggerUniversalImport(acceptStr) {
+      const inp = document.getElementById("universal-import-input");
+      inp.accept = acceptStr;
+      inp.click();
+    }
+
+    async function handleUniversalImportFiles(e) {
+      const files = Array.from(e.target.files || []);
+      e.target.value = "";
+      if (files.length === 0) return;
+      closeModal("modal-import");
+
+      for (const file of files) {
+        const lower = file.name.toLowerCase();
+        try {
+          if (lower.endsWith(".json")) {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            if (!Array.isArray(parsed.nodes)) throw new Error("Invalid RectMap JSON schema");
+            parsed.edges = Array.isArray(parsed.edges) ? parsed.edges : [];
+            await applyImportedMapStructure(parsed, file.name.replace(/\.json$/i, ""));
+          } else if (lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".txt")) {
+            const text = await file.text();
+            const mapData = parseMarkdownOrTextToMap(text, file.name.replace(/\.[^.]+$/, ""));
+            await applyImportedMapStructure(mapData, mapData.title);
+          } else if (lower.endsWith(".opml") || lower.endsWith(".mm") || lower.endsWith(".xml")) {
+            const text = await file.text();
+            const mapData = parseXmlMindMap(text, file.name.replace(/\.[^.]+$/, ""));
+            await applyImportedMapStructure(mapData, mapData.title);
+          } else if (lower.endsWith(".html") || lower.endsWith(".htm")) {
+            const text = await file.text();
+            const doc = new DOMParser().parseFromString(text, "text/html");
+            const stateEl = doc.getElementById("rectmap-state");
+            if (stateEl && stateEl.textContent) {
+              const parsed = JSON.parse(stateEl.textContent);
+              await applyImportedMapStructure(parsed, parsed.title || file.name);
+            } else {
+              const mapData = parseMarkdownOrTextToMap(doc.body?.innerText || "", file.name.replace(/\.[^.]+$/, ""));
+              await applyImportedMapStructure(mapData, mapData.title);
+            }
+          } else if (lower.endsWith(".pdf") || file.type === "application/pdf") {
+            if (importMode === "new") {
+              const title = file.name.replace(/\.pdf$/i, "");
+              const rootId = "n-root-" + Date.now().toString(36);
+              const newMap = {
+                id: "map-" + Date.now().toString(36),
+                accountKey: getCurrentAccountKey(),
+                title,
+                updatedAt: Date.now(),
+                nodes: [
+                  {
+                    id: rootId,
+                    title,
+                    color: "blue",
+                    x: 100,
+                    y: 160,
+                    width: 520,
+                    height: 620,
+                    collapsed: false,
+                    content: `Interactive PDF workspace for **${escapeHtml(file.name)}**.`,
+                    attachments: [],
+                    pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+                    annotations: []
+                  }
+                ],
+                edges: []
+              };
+              await saveMapToDB(newMap, false);
+              await switchMap(newMap.id);
+              await attachFilesToNode(rootId, [file]);
+            } else {
+              const targetId = selectedNodeId || currentMap.nodes[0]?.id;
+              if (targetId) await attachFilesToNode(targetId, [file]);
+            }
+          } else if (file.type.startsWith("image/")) {
+            const targetId = selectedNodeId || currentMap.nodes[0]?.id;
+            if (targetId) await attachFilesToNode(targetId, [file]);
+          }
+        } catch (err) {
+          showToast(`Import error (${file.name}): ${err.message}`);
+        }
+      }
+    }
+
+    function parseMarkdownOrTextToMap(text, fallbackTitle) {
+      const lines = String(text || "").split(/\r?\n/);
+      const nodes = [];
+      const edges = [];
+      const stack = [];
+      let current = null;
+
+      lines.forEach((rawLine) => {
+        const headingMatch = rawLine.match(/^(#{1,6})\s+(.+)$/);
+        const bulletMatch = !headingMatch ? rawLine.match(/^(\s*)[-*+]\s+(.+)$/) : null;
+
+        if (headingMatch) {
+          const depth = headingMatch[1].length;
+          const title = headingMatch[2].trim();
+          const id = "n-" + Date.now().toString(36) + "-" + nodes.length;
+          while (stack.length > 0 && stack[stack.length - 1].depth >= depth) stack.pop();
+          const parent = stack[stack.length - 1];
+
+          current = {
+            id,
+            title,
+            color: COLORS[depth % COLORS.length],
+            x: 80 + (depth - 1) * 380,
+            y: 120 + nodes.length * 170,
+            width: 340,
+            height: null,
+            collapsed: depth > 1,
+            content: "",
+            attachments: [],
+            pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+            annotations: []
+          };
+          nodes.push(current);
+          if (parent) {
+            edges.push({ id: "e-" + id, source: parent.id, target: id, type: "tree", color: "#64748b", label: "" });
+          }
+          stack.push({ depth, id });
+        } else if (bulletMatch && nodes.length === 0) {
+          const indent = Math.floor(bulletMatch[1].length / 2) + 1;
+          const title = bulletMatch[2].trim();
+          const id = "n-" + Date.now().toString(36) + "-" + nodes.length;
+          while (stack.length > 0 && stack[stack.length - 1].depth >= indent) stack.pop();
+          const parent = stack[stack.length - 1];
+          current = {
+            id,
+            title,
+            color: COLORS[indent % COLORS.length],
+            x: 80 + (indent - 1) * 380,
+            y: 120 + nodes.length * 160,
+            width: 340,
+            height: null,
+            collapsed: false,
+            content: "",
+            attachments: [],
+            pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+            annotations: []
+          };
+          nodes.push(current);
+          if (parent) {
+            edges.push({ id: "e-" + id, source: parent.id, target: id, type: "tree", color: "#64748b", label: "" });
+          }
+          stack.push({ depth: indent, id });
+        } else {
+          if (!current) {
+            const id = "n-" + Date.now().toString(36) + "-0";
+            current = {
+              id,
+              title: fallbackTitle || "Imported Notes",
+              color: "blue",
+              x: 100,
+              y: 180,
+              width: 360,
+              height: null,
+              collapsed: false,
+              content: "",
+              attachments: [],
+              pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+              annotations: []
+            };
+            nodes.push(current);
+            stack.push({ depth: 1, id });
+          }
+          current.content += (current.content ? "\n" : "") + rawLine;
+        }
+      });
+
+      nodes.forEach((n) => {
+        n.content = n.content.trim() || n.title;
+      });
+
+      return {
+        id: "map-" + Date.now().toString(36),
+        title: nodes[0]?.title || fallbackTitle || "Imported Notes",
+        updatedAt: Date.now(),
+        nodes,
+        edges
+      };
+    }
+
+    function parseXmlMindMap(xmlText, fallbackTitle) {
+      const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+      const nodes = [];
+      const edges = [];
+
+      const opmlBody = doc.querySelector("opml > body");
+      const mmRoot = doc.querySelector("map > node");
+
+      function walkOpml(el, parentId, depth) {
+        const title = el.getAttribute("text") || el.getAttribute("title") || "Node";
+        const note = el.getAttribute("_note") || "";
+        const id = "n-" + Date.now().toString(36) + "-" + nodes.length;
+        nodes.push({
+          id,
+          title,
+          color: COLORS[depth % COLORS.length],
+          x: 80 + depth * 380,
+          y: 120 + nodes.length * 165,
+          width: 340,
+          height: null,
+          collapsed: depth > 1,
+          content: note || title,
+          attachments: [],
+          pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+          annotations: []
+        });
+        if (parentId) {
+          edges.push({ id: "e-" + id, source: parentId, target: id, type: "tree", color: "#64748b", label: "" });
+        }
+        Array.from(el.children)
+          .filter((c) => c.tagName.toLowerCase() === "outline")
+          .forEach((child) => walkOpml(child, id, depth + 1));
+      }
+
+      function walkFreeMind(el, parentId, depth) {
+        const title = el.getAttribute("TEXT") || "Node";
+        const id = "n-" + Date.now().toString(36) + "-" + nodes.length;
+        nodes.push({
+          id,
+          title,
+          color: COLORS[depth % COLORS.length],
+          x: 80 + depth * 380,
+          y: 120 + nodes.length * 165,
+          width: 340,
+          height: null,
+          collapsed: depth > 1,
+          content: title,
+          attachments: [],
+          pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+          annotations: []
+        });
+        if (parentId) {
+          edges.push({ id: "e-" + id, source: parentId, target: id, type: "tree", color: "#64748b", label: "" });
+        }
+        Array.from(el.children)
+          .filter((c) => c.tagName.toLowerCase() === "node")
+          .forEach((child) => walkFreeMind(child, id, depth + 1));
+      }
+
+      if (opmlBody) {
+        Array.from(opmlBody.children)
+          .filter((c) => c.tagName.toLowerCase() === "outline")
+          .forEach((el) => walkOpml(el, null, 0));
+      } else if (mmRoot) {
+        walkFreeMind(mmRoot, null, 0);
+      }
+
+      if (nodes.length === 0) throw new Error("No valid outline nodes found in XML");
+      return {
+        id: "map-" + Date.now().toString(36),
+        title: nodes[0]?.title || fallbackTitle || "Imported Mind Map",
+        updatedAt: Date.now(),
+        nodes,
+        edges
+      };
+    }
+
+    async function applyImportedMapStructure(importedData, fallbackTitle) {
+      const accountKey = getCurrentAccountKey();
+      const incomingNodes = (importedData.nodes || []).map((n, idx) => ({
+        ...n,
+        id: n.id || "n-" + Date.now().toString(36) + "-" + idx,
+        width: n.width || 340,
+        attachments: Array.isArray(n.attachments) ? n.attachments : [],
+        annotations: Array.isArray(n.annotations) ? n.annotations : [],
+        pdfState: n.pdfState || { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" }
+      }));
+      const incomingEdges = Array.isArray(importedData.edges) ? importedData.edges : [];
+
+      if (importMode === "attach" && currentMap) {
+        pushHistory();
+        const idMap = new Map();
+        const anchorNode = currentMap.nodes.find((n) => n.id === selectedNodeId) || currentMap.nodes[0];
+        const baseX = anchorNode ? anchorNode.x + (anchorNode.width || 340) + 90 : 120;
+        const baseY = anchorNode ? anchorNode.y : 160;
+        const minOrigX = Math.min(...incomingNodes.map((n) => n.x || 0));
+        const minOrigY = Math.min(...incomingNodes.map((n) => n.y || 0));
+
+        incomingNodes.forEach((n, idx) => {
+          const freshId = "n-" + Date.now().toString(36) + "-m" + idx;
+          idMap.set(n.id, freshId);
+          currentMap.nodes.push({
+            ...n,
+            id: freshId,
+            x: Math.round(baseX + ((n.x || 0) - minOrigX)),
+            y: Math.round(baseY + ((n.y || 0) - minOrigY))
+          });
+        });
+
+        incomingEdges.forEach((e, idx) => {
+          const s = idMap.get(e.source);
+          const t = idMap.get(e.target);
+          if (s && t) {
+            currentMap.edges.push({
+              ...e,
+              id: "e-" + Date.now().toString(36) + "-m" + idx,
+              source: s,
+              target: t
+            });
+          }
+        });
+
+        const incomingTargets = new Set(incomingEdges.map((e) => e.target));
+        const rootIncoming = incomingNodes.find((n) => !incomingTargets.has(n.id)) || incomingNodes[0];
+        if (anchorNode && rootIncoming && idMap.has(rootIncoming.id)) {
+          currentMap.edges.push({
+            id: "e-" + Date.now().toString(36) + "-link",
+            source: anchorNode.id,
+            target: idMap.get(rootIncoming.id),
+            type: "tree",
+            color: "#64748b",
+            label: ""
+          });
+        }
+
+        await saveMapToDB(currentMap);
+        renderAll();
+        showToast(`Merged ${incomingNodes.length} block(s) into "${currentMap.title}"`);
+      } else {
+        const newMap = {
+          id: "map-" + Date.now().toString(36),
+          accountKey,
+          title: importedData.title || fallbackTitle || "Imported Mind Map",
+          updatedAt: Date.now(),
+          nodes: incomingNodes,
+          edges: incomingEdges
+        };
+        await saveMapToDB(newMap);
+        await switchMap(newMap.id);
+        showToast(`Opened "${newMap.title}"`);
+      }
+    }
+
+    function triggerDownload(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportJSON() {
+      closeModal("modal-export");
+      triggerDownload(
+        `${currentMap.title.replace(/\s+/g, "_")}.json`,
+        JSON.stringify(currentMap, null, 2),
+        "application/json"
+      );
+      showToast("Exported JSON backup");
+    }
+
+    function exportMarkdown() {
+      closeModal("modal-export");
+      const visited = new Set();
+      const lines = [];
+
+      function walkMd(node, depth) {
+        if (!node || visited.has(node.id)) return;
+        visited.add(node.id);
+        const hashes = "#".repeat(Math.min(6, depth + 1));
+        lines.push(`${hashes} ${node.title}\n\n${node.content || ""}\n`);
+        currentMap.edges
+          .filter((e) => e.type !== "cross" && e.source === node.id)
+          .forEach((e) => {
+            const child = currentMap.nodes.find((n) => n.id === e.target);
+            if (child) walkMd(child, depth + 1);
+          });
+      }
+
+      const targets = new Set(currentMap.edges.filter((e) => e.type !== "cross").map((e) => e.target));
+      const roots = currentMap.nodes.filter((n) => !targets.has(n.id));
+      (roots.length ? roots : currentMap.nodes).forEach((r) => walkMd(r, 0));
+      currentMap.nodes.forEach((n) => walkMd(n, 0));
+
+      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.md`, lines.join("\n"), "text/markdown");
+      showToast("Exported Markdown (.md)");
+    }
+
+    function exportOPML() {
+      closeModal("modal-export");
+      const visited = new Set();
+
+      function buildOutlineXml(node) {
+        if (!node || visited.has(node.id)) return "";
+        visited.add(node.id);
+        const kids = currentMap.edges
+          .filter((e) => e.type !== "cross" && e.source === node.id)
+          .map((e) => currentMap.nodes.find((n) => n.id === e.target))
+          .filter(Boolean);
+        const inner = kids.map(buildOutlineXml).join("");
+        return `<outline text="${escapeHtml(node.title)}" _note="${escapeHtml(node.content || "")}">${inner}</outline>`;
+      }
+
+      const targets = new Set(currentMap.edges.filter((e) => e.type !== "cross").map((e) => e.target));
+      const roots = currentMap.nodes.filter((n) => !targets.has(n.id));
+      const bodyXml = (roots.length ? roots : currentMap.nodes).map(buildOutlineXml).join("");
+      const opml = `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0"><head><title>${escapeHtml(currentMap.title)}</title></head><body>${bodyXml}</body></opml>`;
+      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.opml`, opml, "text/xml");
+      showToast("Exported OPML (.opml)");
+    }
+
+    function exportPlainText() {
+      closeModal("modal-export");
+      const visited = new Set();
+      const lines = [];
+
+      function walkTxt(node, depth) {
+        if (!node || visited.has(node.id)) return;
+        visited.add(node.id);
+        const indent = "  ".repeat(depth);
+        lines.push(`${indent}- ${node.title}`);
+        if (node.content) {
+          node.content.split(/\r?\n/).forEach((l) => {
+            if (l.trim()) lines.push(`${indent}  ${l}`);
+          });
+        }
+        currentMap.edges
+          .filter((e) => e.type !== "cross" && e.source === node.id)
+          .forEach((e) => {
+            const child = currentMap.nodes.find((n) => n.id === e.target);
+            if (child) walkTxt(child, depth + 1);
+          });
+      }
+
+      const targets = new Set(currentMap.edges.filter((e) => e.type !== "cross").map((e) => e.target));
+      const roots = currentMap.nodes.filter((n) => !targets.has(n.id));
+      (roots.length ? roots : currentMap.nodes).forEach((r) => walkTxt(r, 0));
+      currentMap.nodes.forEach((n) => walkTxt(n, 0));
+
+      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.txt`, lines.join("\n"), "text/plain");
+      showToast("Exported Plain Text (.txt)");
+    }
+
+    function exportStandaloneHTML() {
+      closeModal("modal-export");
+      const sections = currentMap.nodes
+        .map(
+          (n) => `
+          <section style="background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:18px;margin-bottom:16px;">
+            <h2 style="margin-top:0;color:#0f172a;">${escapeHtml(n.title)}</h2>
+            <div>${renderMarkdownAndMath(n.content)}</div>
+          </section>`
+        )
+        .join("\n");
+
+      const safeStateJson = JSON.stringify(currentMap).replace(/<\/script>/gi, "<\\/script>");
+      const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(currentMap.title)}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"></head><body style="font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;background:#f8fafc;"><h1>${escapeHtml(currentMap.title)}</h1>${sections}<script id="rectmap-state" type="application/json">${safeStateJson}<\/script></body></html>`;
+      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.html`, doc, "text/html");
+      showToast("Exported Standalone HTML");
+    }
+
+    async function captureExpandedAndTidiedCanvas() {
+      if (!currentMap || currentMap.nodes.length === 0) return null;
+      if (!window.htmlToImage) {
+        throw new Error("Snapshot renderer still loading — please try again in a second");
+      }
+
+      const snapshotState = JSON.parse(JSON.stringify(currentMap));
+      const prevSelected = selectedNodeId;
+      const prevCam = { ...cam };
+
+      try {
+        selectedNodeId = null;
+        currentMap.nodes.forEach((n) => {
+          n.collapsed = false;
+        });
+
+        renderNodes();
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 40)));
+
+        // Run tidy horizontal layout so every expanded block & edge aligns cleanly without clashes
+        const nodeById = new Map(currentMap.nodes.map((n) => [n.id, n]));
+        const sizeOf = (n) => {
+          const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
+          const pdfList = getNodePdfAttachments(n);
+          const defaultW = pdfList.length > 0 ? 480 : 340;
+          return {
+            w: el?.offsetWidth || n.width || defaultW,
+            h: el?.offsetHeight || n.height || 220
+          };
+        };
+
+        const treeEdges = currentMap.edges.filter((e) => e.type !== "cross" && nodeById.has(e.source) && nodeById.has(e.target));
+        const adj = new Map(currentMap.nodes.map((n) => [n.id, []]));
+        const inDeg = new Map(currentMap.nodes.map((n) => [n.id, 0]));
+        treeEdges.forEach((e) => {
+          if (e.source === e.target) return;
+          adj.get(e.source).push(e.target);
+          inDeg.set(e.target, (inDeg.get(e.target) || 0) + 1);
+        });
+
+        const roots = currentMap.nodes.filter((n) => (inDeg.get(n.id) || 0) === 0);
+        if (roots.length === 0) roots.push(currentMap.nodes[0]);
+        const depth = new Map();
+        const parentOf = new Map();
+        const visit = new Set();
+
+        function walkDepth(u, d) {
+          visit.add(u);
+          depth.set(u, Math.max(depth.get(u) ?? 0, d));
+          for (const v of adj.get(u) || []) {
+            if (visit.has(v)) continue;
+            if (!parentOf.has(v)) parentOf.set(v, u);
+            walkDepth(v, d + 1);
+          }
+        }
+        roots.forEach((r) => { if (!depth.has(r.id)) walkDepth(r.id, 0); });
+        currentMap.nodes.forEach((n) => { if (!depth.has(n.id)) walkDepth(n.id, 0); });
+
+        const layersMap = new Map();
+        currentMap.nodes.forEach((n) => {
+          const d = depth.get(n.id) || 0;
+          if (!layersMap.has(d)) layersMap.set(d, []);
+          layersMap.get(d).push(n);
+        });
+        const sortedDepths = [...layersMap.keys()].sort((a, b) => a - b);
+
+        let curX = 80;
+        const posY = new Map();
+        sortedDepths.forEach((d, idx) => {
+          const layerNodes = layersMap.get(d);
+          let maxW = 0;
+          layerNodes.forEach((n) => { maxW = Math.max(maxW, sizeOf(n).w); });
+
+          if (idx === 0) {
+            let yCursor = 100;
+            layerNodes.forEach((n) => {
+              posY.set(n.id, yCursor);
+              yCursor += sizeOf(n).h + 38;
+            });
+          } else {
+            const desired = layerNodes.map((n) => {
+              const sz = sizeOf(n);
+              const pId = parentOf.get(n.id);
+              const pNode = pId ? nodeById.get(pId) : null;
+              const targetCenter = pNode ? (posY.get(pNode.id) ?? 100) + sizeOf(pNode).h / 2 : 100;
+              return { node: n, sz, top: targetCenter - sz.h / 2 };
+            });
+            desired.sort((a, b) => a.top - b.top);
+            let minTop = 90;
+            desired.forEach((item) => {
+              const placed = Math.max(minTop, item.top);
+              posY.set(item.node.id, placed);
+              minTop = placed + item.sz.h + 38;
+            });
+          }
+
+          layerNodes.forEach((n) => {
+            n.x = Math.round(curX);
+            n.y = Math.round(posY.get(n.id) ?? 100);
+          });
+          curX += maxW + 110;
+        });
+
+        document.body.classList.add("export-capturing");
+        renderAll();
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 60)));
+
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        currentMap.nodes.forEach((n) => {
+          const sz = sizeOf(n);
+          minX = Math.min(minX, n.x);
+          minY = Math.min(minY, n.y);
+          maxX = Math.max(maxX, n.x + sz.w);
+          maxY = Math.max(maxY, n.y + sz.h);
+        });
+
+        const pad = 64;
+        const totalW = Math.ceil(maxX - minX + pad * 2);
+        const totalH = Math.ceil(maxY - minY + pad * 2);
+
+        const world = document.getElementById("world");
+        world.style.transform = `translate(${pad - minX}px, ${pad - minY}px) scale(1)`;
+        world.style.width = `${totalW}px`;
+        world.style.height = `${totalH}px`;
+
+        const maxDim = Math.max(totalW, totalH);
+        const pixelRatio = maxDim > 6500 ? 1.5 : maxDim > 4000 ? 2 : 2.5;
+
+        const dataUrl = await window.htmlToImage.toPng(world, {
+          width: totalW,
+          height: totalH,
+          pixelRatio,
+          backgroundColor: "#f8fafc",
+          cacheBust: true,
+          style: {
+            backgroundImage: "radial-gradient(#cbd5e1 1.35px, transparent 1.35px)",
+            backgroundSize: "24px 24px",
+            backgroundPosition: "0px 0px"
+          }
+        });
+
+        return { dataUrl, totalW, totalH };
+      } finally {
+        document.body.classList.remove("export-capturing");
+        const world = document.getElementById("world");
+        world.style.width = "";
+        world.style.height = "";
+        currentMap = snapshotState;
+        selectedNodeId = prevSelected;
+        cam = prevCam;
+        renderAll();
+      }
+    }
+
+    async function exportHighResImage() {
+      closeModal("modal-export");
+      showToast("Expanding blocks & rendering high-res PNG...");
+      try {
+        const res = await captureExpandedAndTidiedCanvas();
+        if (!res) return;
+        const a = document.createElement("a");
+        a.href = res.dataUrl;
+        a.download = `${currentMap.title.replace(/\s+/g, "_")}_full.png`;
+        a.click();
+        showToast("Downloaded high-res PNG picture");
+      } catch (err) {
+        showToast("PNG export error: " + err.message);
+      }
+    }
+
+    async function exportSinglePagePDF() {
+      closeModal("modal-export");
+      showToast("Expanding blocks & building 1-page PDF...");
+      try {
+        const res = await captureExpandedAndTidiedCanvas();
+        if (!res) return;
+        if (!window.jspdf) {
+          throw new Error("jsPDF not loaded — use System Print Dialog instead");
+        }
+        const { jsPDF } = window.jspdf;
+        const pxToMm = 0.264583;
+        const pdfW = Math.max(120, res.totalW * pxToMm);
+        const pdfH = Math.max(120, res.totalH * pxToMm);
+        const pdf = new jsPDF({
+          orientation: pdfW >= pdfH ? "landscape" : "portrait",
+          unit: "mm",
+          format: [pdfW, pdfH],
+          compress: true
+        });
+        pdf.addImage(res.dataUrl, "PNG", 0, 0, pdfW, pdfH, undefined, "FAST");
+        pdf.save(`${currentMap.title.replace(/\s+/g, "_")}_full.pdf`);
+        showToast("Downloaded 1-page expanded PDF");
+      } catch (err) {
+        showToast("PDF export error: " + err.message);
+      }
+    }
+
+    function exportVectorSVG() {
+      closeModal("modal-export");
+      const snapshotState = JSON.parse(JSON.stringify(currentMap));
+      const prevSelected = selectedNodeId;
+
+      try {
+        selectedNodeId = null;
+        currentMap.nodes.forEach((n) => { n.collapsed = false; });
+        renderNodes();
+
+        const metrics = currentMap.nodes.map((n) => {
+          const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
+          const w = el?.offsetWidth || n.width || 340;
+          const rawLines = String(n.content || "").split(/\r?\n/);
+          const wrapped = [];
+          rawLines.forEach((line) => {
+            if (line.length <= 46) wrapped.push(line);
+            else {
+              for (let i = 0; i < line.length; i += 46) wrapped.push(line.slice(i, i + 46));
+            }
+          });
+          const h = Math.max(el?.offsetHeight || 140, 62 + wrapped.length * 17);
+          return { node: n, w, h, lines: wrapped };
+        });
+
+        const metricById = new Map(metrics.map((m) => [m.node.id, m]));
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        metrics.forEach((m) => {
+          minX = Math.min(minX, m.node.x - 40);
+          minY = Math.min(minY, m.node.y - 40);
+          maxX = Math.max(maxX, m.node.x + m.w + 40);
+          maxY = Math.max(maxY, m.node.y + m.h + 40);
+        });
+        const w = Math.max(600, maxX - minX);
+        const h = Math.max(400, maxY - minY);
+
+        let svgParts = [
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${w} ${h}" width="${w}" height="${h}" style="font-family:Inter,sans-serif;background:#f8fafc;">`
+        ];
+
+        currentMap.edges.forEach((edge) => {
+          const sM = metricById.get(edge.source);
+          const tM = metricById.get(edge.target);
+          if (!sM || !tM) return;
+          const sx = sM.node.x + sM.w;
+          const sy = sM.node.y + sM.h / 2;
+          const tx = tM.node.x;
+          const ty = tM.node.y + tM.h / 2;
+          const dx = Math.max(50, Math.abs(tx - sx) * 0.45);
+          svgParts.push(
+            `<path d="M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}" fill="none" stroke="${edge.color || "#64748b"}" stroke-width="2.2" ${edge.type === "cross" ? 'stroke-dasharray="6 5"' : ""}/>`
+          );
+        });
+
+        metrics.forEach(({ node: n, w: cw, h: ch, lines }) => {
+          const bodyText = lines
+            .map((l, idx) => `<text x="16" y="${54 + idx * 17}" font-size="11.5" fill="#334155">${escapeHtml(l)}</text>`)
+            .join("");
+          svgParts.push(`
+            <g transform="translate(${n.x},${n.y})">
+              <rect width="${cw}" height="${ch}" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+              <text x="16" y="28" font-weight="bold" font-size="13.5" fill="#0f172a">${escapeHtml(n.title)}</text>
+              <line x1="0" y1="38" x2="${cw}" y2="38" stroke="#e2e8f0" stroke-width="1"/>
+              ${bodyText}
+            </g>
+          `);
+        });
+
+        svgParts.push(`</svg>`);
+        triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.svg`, svgParts.join("\n"), "image/svg+xml");
+        showToast("Exported expanded Vector SVG");
+      } finally {
+        currentMap = snapshotState;
+        selectedNodeId = prevSelected;
+        renderAll();
+      }
+    }
+
+    function printToPDF() {
+      closeModal("modal-export");
+      setTimeout(() => window.print(), 200);
+    }
+
+    /* =========================================================================
+       11. MODAL HELPERS, TRACKPAD / PAN SHIELD / RESIZE & KEYBOARD SHORTCUTS
+       ========================================================================= */
+    function openModal(id) {
+      if (id === "modal-outliner") renderOutliner();
+      document.getElementById(id).classList.add("open");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function closeModalOnBackdrop(e, id) {
+      if (e.target.id === id) closeModal(id);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function setupViewportGestures() {
+      const vp = document.getElementById("viewport");
+      const shield = document.getElementById("pan-shield");
+      const joystick = document.getElementById("pan-joystick");
+
+      // 1. Background Canvas Pan (Mouse + Touch)
+      vp.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        if (e.target !== vp && e.target.id !== "world" && e.target.id !== "edges-svg") return;
+        isPanning = true;
+        vp.classList.add("grabbing");
+        panStart.x = e.clientX - cam.x;
+        panStart.y = e.clientY - cam.y;
+      });
+
+      vp.addEventListener(
+        "touchstart",
+        (e) => {
+          if (e.touches.length === 2) {
+            isPanning = false;
+            activeCardDrag = null;
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            twoFingerStart = {
+              dist: Math.hypot(dx, dy),
+              scale: cam.scale,
+              midX: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+              midY: (e.touches[0].clientY + e.touches[1].clientY) / 2,
+              camX: cam.x,
+              camY: cam.y
+            };
+          } else if (e.touches.length === 1) {
+            if (e.target !== vp && e.target.id !== "world" && e.target.id !== "edges-svg") return;
+            isPanning = true;
+            panStart.x = e.touches[0].clientX - cam.x;
+            panStart.y = e.touches[0].clientY - cam.y;
+          }
+        },
+        { passive: true }
+      );
+
+      // 2. Fullscreen Pan Shield (when Pan Mode is active or Space is held — works even over huge PDFs)
+      shield.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        isPanning = true;
+        shield.classList.add("grabbing");
+        panStart.x = e.clientX - cam.x;
+        panStart.y = e.clientY - cam.y;
+      });
+      shield.addEventListener(
+        "touchstart",
+        (e) => {
+          if (e.touches.length === 1) {
+            isPanning = true;
+            panStart.x = e.touches[0].clientX - cam.x;
+            panStart.y = e.touches[0].clientY - cam.y;
+          }
+        },
+        { passive: true }
+      );
+
+      // 3. Bottom-Right Floating Pan Trackpad (✥)
+      joystick.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        isPanning = true;
+        joystick.classList.add("grabbing");
+        panStart.x = e.clientX - cam.x;
+        panStart.y = e.clientY - cam.y;
+      });
+      joystick.addEventListener(
+        "touchstart",
+        (e) => {
+          if (e.touches.length === 1) {
+            e.stopPropagation();
+            isPanning = true;
+            joystick.classList.add("grabbing");
+            panStart.x = e.touches[0].clientX - cam.x;
+            panStart.y = e.touches[0].clientY - cam.y;
+          }
+        },
+        { passive: true }
+      );
+
+      // 4. Unified Move Handler (Card Drag + Corner Resize + Canvas Pan + Two-Finger Pan/Pinch)
+      const handleGlobalMove = (clientX, clientY, e) => {
+        if (resizingNode) {
+          if (e && e.cancelable) e.preventDefault();
+          const dx = (clientX - resizeStart.clientX) / cam.scale;
+          const dy = (clientY - resizeStart.clientY) / cam.scale;
+          resizingNode.width = Math.max(280, Math.round(resizeStart.width + dx));
+          resizingNode.height = Math.max(160, Math.round(resizeStart.height + dy));
+          const cardEl = document.querySelector(`.node-card[data-id="${resizingNode.id}"]`);
+          if (cardEl) {
+            cardEl.style.width = `${resizingNode.width}px`;
+            cardEl.style.height = `${resizingNode.height}px`;
+          }
+          renderEdges();
+          return;
+        }
+
+        if (activeCardDrag) {
+          if (e && e.cancelable) e.preventDefault();
+          const dx = (clientX - activeCardDrag.startClientX) / cam.scale;
+          const dy = (clientY - activeCardDrag.startClientY) / cam.scale;
+          if (!activeCardDrag.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+            activeCardDrag.moved = true;
+            pushHistory();
+          }
+          if (activeCardDrag.moved) {
+            activeCardDrag.node.x = Math.round(activeCardDrag.origX + dx);
+            activeCardDrag.node.y = Math.round(activeCardDrag.origY + dy);
+            activeCardDrag.cardEl.style.left = `${activeCardDrag.node.x}px`;
+            activeCardDrag.cardEl.style.top = `${activeCardDrag.node.y}px`;
+            renderEdges();
+          }
+          return;
+        }
+
+        if (isPanning) {
+          if (e && e.cancelable) e.preventDefault();
+          cam.x = clientX - panStart.x;
+          cam.y = clientY - panStart.y;
+          applyCamera();
+        }
+      };
+
+      window.addEventListener("mousemove", (e) => handleGlobalMove(e.clientX, e.clientY, e));
+      window.addEventListener(
+        "touchmove",
+        (e) => {
+          if (e.touches.length === 2 && twoFingerStart) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const dist = Math.hypot(dx, dy);
+            const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+            const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+            const nextScale = Math.min(2.2, Math.max(0.25, twoFingerStart.scale * (dist / twoFingerStart.dist)));
+            cam.scale = nextScale;
+            cam.x = midX - ((twoFingerStart.midX - twoFingerStart.camX) / twoFingerStart.scale) * nextScale + (midX - twoFingerStart.midX);
+            cam.y = midY - ((twoFingerStart.midY - twoFingerStart.camY) / twoFingerStart.scale) * nextScale + (midY - twoFingerStart.midY);
+            applyCamera();
+            return;
+          }
+          if (e.touches.length === 1) {
+            handleGlobalMove(e.touches[0].clientX, e.touches[0].clientY, e);
+          }
+        },
+        { passive: false }
+      );
+
+      // 5. Unified End Handler
+      const handleGlobalEnd = async () => {
+        twoFingerStart = null;
+        if (resizingNode) {
+          resizingNode = null;
+          await saveMapToDB(currentMap);
+          renderAll();
+        }
+        if (activeCardDrag) {
+          const dragState = activeCardDrag;
+          dragState.cardEl.classList.remove("dragging-card");
+          activeCardDrag = null;
+          if (dragState.moved) {
+            await saveMapToDB(currentMap);
+          } else if (dragState.pendingExpandOnTap) {
+            dragState.node.collapsed = false;
+            await saveMapToDB(currentMap);
+            renderAll();
+          }
+        }
+        if (isPanning) {
+          isPanning = false;
+          vp.classList.remove("grabbing");
+          shield.classList.remove("grabbing");
+          joystick.classList.remove("grabbing");
+        }
+      };
+
+      window.addEventListener("mouseup", handleGlobalEnd);
+      window.addEventListener("touchend", handleGlobalEnd);
+
+      // 6. Wheel Zoom
+      vp.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          const factor = e.deltaY < 0 ? 1.08 : 0.92;
+          const next = Math.min(2.2, Math.max(0.25, cam.scale * factor));
+          cam.x = e.clientX - ((e.clientX - cam.x) / cam.scale) * next;
+          cam.y = e.clientY - ((e.clientY - cam.y) / cam.scale) * next;
+          cam.scale = next;
+          applyCamera();
+        },
+        { passive: false }
+      );
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && !e.target.matches("input, textarea") && !spacePanHeld) {
+        spacePanHeld = true;
+        document.getElementById("pan-shield")?.classList.add("active");
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        document.getElementById("search-input").focus();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        if (!e.target.matches("input, textarea")) {
+          e.preventDefault();
+          undo();
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        if (!e.target.matches("input, textarea")) {
+          e.preventDefault();
+          redo();
+        }
+      } else if ((e.key === "Delete" || e.key === "Backspace") && !e.target.matches("input, textarea")) {
+        if (selectedNodeId) {
+          e.preventDefault();
+          deleteNode(selectedNodeId);
+        }
+      } else if (e.key === "Escape") {
+        document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
+        if (linkMode) toggleLinkMode();
+        if (panMode) togglePanMode(false);
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space" && spacePanHeld) {
+        spacePanHeld = false;
+        if (!panMode) document.getElementById("pan-shield")?.classList.remove("active");
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && getActiveAccount()) {
+        fullVaultSyncWithDrive(false);
+      }
+    });
+
+    /* =========================================================================
+       12. INITIALIZE APPLICATION ON WINDOW LOAD
+       ========================================================================= */
+    window.onload = async function () {
+      try {
+        db = await openVaultDB();
+        setupViewportGestures();
+
+        const acc = getActiveAccount();
+        const accountKey = getCurrentAccountKey();
+        await switchActiveNamespace(accountKey);
+
+        if (acc) {
+          updateDriveStatusUI("connected", `Connected as <strong>${escapeHtml(acc.email)}</strong>`);
+          fullVaultSyncWithDrive(false);
+        }
+      } catch (err) {
+        console.error("RectMap init error:", err);
+        currentMap = getDefaultMapsForNamespace("local")[0];
+        renderAll();
+        fitView();
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1364,6 +1364,61 @@
     </div>
   </div>
 
+  <!-- 3. Universal Round-Trip Import Modal -->
+  <div class="modal-backdrop" id="modal-import" onclick="closeModalOnBackdrop(event, 'modal-import')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">⬆ Import Mind Map, PDF, or Notes</div>
+        <button class="modal-close" onclick="closeModal('modal-import')">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label">Import Mode</label>
+        <div class="mode-toggle-group">
+          <div class="mode-pill active" id="import-mode-new" onclick="setImportMode('new')">📁 Open as New Map</div>
+          <div class="mode-pill" id="import-mode-attach" onclick="setImportMode('attach')">🔗 Merge into Current Map</div>
+        </div>
+
+        <div class="menu-list">
+          <button class="menu-item" onclick="triggerUniversalImport('.json,application/json')">
+            <div>
+              <div class="menu-item-title">RectMap JSON Vault File (.json)</div>
+              <div class="menu-item-sub">Restores blocks, coordinates, links, annotations &amp; PDFs</div>
+            </div>
+            <span>📦</span>
+          </button>
+          <button class="menu-item" onclick="triggerUniversalImport('.md,.markdown,.txt,text/markdown,text/plain')">
+            <div>
+              <div class="menu-item-title">Markdown or Plain Text (.md, .txt)</div>
+              <div class="menu-item-sub">Converts # headings or indented bullets into connected cards</div>
+            </div>
+            <span>📝</span>
+          </button>
+          <button class="menu-item" onclick="triggerUniversalImport('.opml,.mm,.xml,text/xml')">
+            <div>
+              <div class="menu-item-title">Mind Map / Outliner XML (.opml, .mm)</div>
+              <div class="menu-item-sub">Imports OPML &amp; FreeMind/XMind XML trees</div>
+            </div>
+            <span>🗺️</span>
+          </button>
+          <button class="menu-item" onclick="triggerUniversalImport('.pdf,application/pdf')">
+            <div>
+              <div class="menu-item-title">PDF Document (.pdf)</div>
+              <div class="menu-item-sub">Opens interactive PDF reader with highlights, pins &amp; TOC</div>
+            </div>
+            <span>📄</span>
+          </button>
+          <button class="menu-item" onclick="triggerUniversalImport('.html,.htm,image/*')">
+            <div>
+              <div class="menu-item-title">HTML Snapshot or Image (.html, .png, .jpg)</div>
+              <div class="menu-item-sub">Re-imports saved RectMap HTML snapshots or embeds images</div>
+            </div>
+            <span>🖼️</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 4. Round-Trip Export Modal -->
   <div class="modal-backdrop" id="modal-export" onclick="closeModalOnBackdrop(event, 'modal-export')">
     <div class="modal-card">
@@ -1451,8 +1506,22 @@
           </div>
         </div>
         <div class="form-group">
-          <label class="form-label">Content — Supports Markdown, Tables, Inline <code>$...$</code> &amp; Display <code>$$...$$</code> LaTeX</label>
-          <textarea class="form-textarea" id="edit-node-content"></textarea>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
+            <label class="form-label" style="margin:0;">Content — Markdown &amp; LaTeX (<code>$...$</code> / <code>$$...$$</code>)</label>
+            <div style="display:flex; flex-wrap:wrap; gap:4px;">
+              <button type="button" class="btn" style="height:26px; padding:0 8px; font-size:11px;" onclick="insertEditorSnippet('**', '**')"><b>B</b></button>
+              <button type="button" class="btn" style="height:26px; padding:0 8px; font-size:11px;" onclick="insertEditorSnippet('*', '*')"><i>I</i></button>
+              <button type="button" class="btn" style="height:26px; padding:0 8px; font-size:11px;" onclick="insertEditorSnippet('## ', '')">H2</button>
+              <button type="button" class="btn" style="height:26px; padding:0 8px; font-size:11px;" onclick="insertEditorSnippet('- ', '')">• List</button>
+              <button type="button" class="btn" style="height:26px; padding:0 8px; font-size:11px; color:#1d4ed8; background:#eff6ff;" onclick="insertEditorSnippet('$', '$')">$ TeX $</button>
+              <button type="button" class="btn" style="height:26px; padding:0 8px; font-size:11px; color:#6d28d9; background:#f5f3ff;" onclick="insertEditorSnippet('\n$$\n', '\n$$\n')">$$ Block $$</button>
+            </div>
+          </div>
+          <textarea class="form-textarea" id="edit-node-content" oninput="updateEditorLivePreview()" placeholder="Write Markdown and LaTeX here...&#10;Inline: $f(x) = x^2$&#10;Display: $$\min_{x \in F} f(x)$$"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Live Rendered Preview (Markdown + KaTeX)</label>
+          <div id="edit-node-preview" class="node-body" style="border:1px solid var(--border); border-radius:10px; background:#f8fafc; min-height:64px; max-height:180px; overflow-y:auto; cursor:default;"></div>
         </div>
         <div class="form-group" style="margin-bottom:0;">
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
@@ -2294,6 +2363,17 @@
           openBlockEditor(node.id);
         });
 
+        let lastBodyTapTime = 0;
+        body.addEventListener("touchend", (e) => {
+          const now = Date.now();
+          if (now - lastBodyTapTime < 320) {
+            e.stopPropagation();
+            if (e.cancelable) e.preventDefault();
+            openBlockEditor(node.id);
+          }
+          lastBodyTapTime = now;
+        });
+
         scrollArea.appendChild(body);
 
         // Global Search PDF Hit Indicator
@@ -2415,8 +2495,27 @@
           renderAll();
         });
 
+        const footerActions = document.createElement("div");
+        footerActions.style.display = "flex";
+        footerActions.style.alignItems = "center";
+        footerActions.style.gap = "6px";
+
+        const footerEditBtn = document.createElement("button");
+        footerEditBtn.className = "expand-toggle";
+        footerEditBtn.style.color = "#2563eb";
+        footerEditBtn.textContent = "✏️ Edit";
+        footerEditBtn.title = "Edit Markdown & LaTeX";
+        footerEditBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          selectNode(node.id);
+          openBlockEditor(node.id);
+        });
+
+        footerActions.appendChild(footerEditBtn);
+        footerActions.appendChild(toggleBtn);
+
         footer.appendChild(swatches);
-        footer.appendChild(toggleBtn);
+        footer.appendChild(footerActions);
         card.appendChild(footer);
 
         // Bottom-Right Corner Resize Handle (Mouse + Touch)
@@ -3686,6 +3785,7 @@
       editingNodeId = nodeId;
       document.getElementById("edit-node-title").value = node.title;
       document.getElementById("edit-node-content").value = node.content;
+      updateEditorLivePreview();
 
       const picker = document.getElementById("edit-color-picker");
       picker.innerHTML = "";
@@ -3714,6 +3814,27 @@
 
       renderEditorAttachments(node);
       openModal("modal-editor");
+    }
+
+    function updateEditorLivePreview() {
+      const ta = document.getElementById("edit-node-content");
+      const preview = document.getElementById("edit-node-preview");
+      if (ta && preview) {
+        preview.innerHTML = renderMarkdownAndMath(ta.value);
+      }
+    }
+
+    function insertEditorSnippet(prefix, suffix) {
+      const ta = document.getElementById("edit-node-content");
+      if (!ta) return;
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? ta.value.length;
+      const selected = ta.value.slice(start, end) || (prefix.includes("$") ? "x^2 + y^2 = r^2" : "text");
+      ta.value = ta.value.slice(0, start) + prefix + selected + suffix + ta.value.slice(end);
+      ta.focus();
+      ta.selectionStart = start + prefix.length;
+      ta.selectionEnd = start + prefix.length + selected.length;
+      updateEditorLivePreview();
     }
 
     function applyEditorSizePreset(w, h) {
@@ -3991,8 +4112,8 @@
 
     async function createNewMap() {
       const input = document.getElementById("new-map-title");
-      const title = input.value.trim() || `Research Map ${maps.length + 1}`;
-      input.value = "";
+      const title = (input ? input.value.trim() : "") || `Research Map ${maps.length + 1}`;
+      if (input) input.value = "";
       const accountKey = getCurrentAccountKey();
       const newMap = {
         id: "map-" + Date.now().toString(36),
@@ -4017,12 +4138,19 @@
         ],
         edges: []
       };
-      await saveMapToDB(newMap, false);
-      await switchMap(newMap.id);
-      showToast(`Created "${title}"`);
+      try {
+        await saveMapToDB(newMap, false);
+        await switchMap(newMap.id);
+        showToast(`Created "${title}"`);
 
-      if (getActiveAccount()) {
-        await uploadSingleMapAndManifest(newMap);
+        if (getActiveAccount()) {
+          uploadSingleMapAndManifest(newMap).catch(() => {});
+        }
+      } catch (err) {
+        console.error("Create map error:", err);
+        maps.push(newMap);
+        await switchMap(newMap.id);
+        showToast(`Created "${title}" (local session)`);
       }
     }
 
@@ -5254,9 +5382,16 @@
        12. MODAL HELPERS, UNIFIED GESTURES (HEADER DRAG + PAN SHIELD + JOYSTICK)
        ========================================================================= */
     function openModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
       if (id === "modal-vault") renderVaultList();
       if (id === "modal-outliner") renderOutliner();
-      document.getElementById(id).classList.add("open");
+      el.classList.add("open");
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove("open");
     }
 
     function closeModal(id) {

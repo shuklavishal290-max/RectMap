@@ -43,6 +43,8 @@
       --shadow-lg: 0 22px 48px -10px rgba(15, 23, 42, 0.24);
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, monospace;
+      --cursor-move-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L8.5 6h2.5v5H6V8.5L2 12l4 3.5V13h5v5H8.5L12 22l3.5-4H13v-5h5v2.5L22 12l-4-3.5V11h-5V6h2.5z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, move;
+      --cursor-move-active: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L8.5 6h2.5v5H6V8.5L2 12l4 3.5V13h5v5H8.5L12 22l3.5-4H13v-5h5v2.5L22 12l-4-3.5V11h-5V6h2.5z' fill='%232563eb' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grabbing;
     }
 
     * {
@@ -73,12 +75,10 @@
       background-color: var(--bg-canvas);
       background-image: radial-gradient(var(--dot-color) 1.35px, transparent 1.35px);
       background-size: 24px 24px;
-      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L8.5 5.5H11V11H5.5V8.5L2 12L5.5 15.5V13H11V18.5H8.5L12 22L15.5 18.5H13V13H18.5V15.5L22 12L18.5 8.5V11H13V5.5H15.5L12 2Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
+      cursor: var(--cursor-move-dark);
     }
 
-    #viewport.grabbing {
-      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%232563eb' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E") 12 12, grabbing;
-    }
+    #viewport.grabbing { cursor: var(--cursor-move-active); }
 
     #viewport.canvas-drag-over {
       outline: 3px dashed #2563eb;
@@ -86,13 +86,12 @@
       background-color: #eff6ff;
     }
 
-    /* Fullscreen Pan Shield: captures 1-finger / mouse pan even when a huge PDF covers 100% of screen */
     #pan-shield {
       position: fixed;
       inset: 0;
       z-index: 32;
       display: none;
-      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L8.5 5.5H11V11H5.5V8.5L2 12L5.5 15.5V13H11V18.5H8.5L12 22L15.5 18.5H13V13H18.5V15.5L22 12L18.5 8.5V11H13V5.5H15.5L12 2Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
+      cursor: var(--cursor-move-dark);
       touch-action: none;
       background: rgba(37, 99, 235, 0.03);
     }
@@ -102,34 +101,7 @@
     }
 
     #pan-shield.grabbing {
-      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%232563eb' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E") 12 12, grabbing;
-    }
-
-    #viewport.grabbing { cursor: grabbing; }
-
-    #viewport.canvas-drag-over {
-      outline: 3px dashed #2563eb;
-      outline-offset: -8px;
-      background-color: #eff6ff;
-    }
-
-    /* Fullscreen Pan Shield: captures 1-finger / mouse pan even when a huge PDF covers 100% of screen */
-    #pan-shield {
-      position: fixed;
-      inset: 0;
-      z-index: 32;
-      display: none;
-      cursor: grab;
-      touch-action: none;
-      background: rgba(37, 99, 235, 0.03);
-    }
-
-    #pan-shield.active {
-      display: block;
-    }
-
-    #pan-shield.grabbing {
-      cursor: grabbing;
+      cursor: var(--cursor-move-active);
     }
 
     #world {
@@ -331,18 +303,20 @@
     .node-card.selected {
       box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.34), var(--shadow-lg);
       z-index: 20;
-      cursor: grab;
+      cursor: var(--cursor-move-dark);
     }
 
     .node-card.selected .node-body {
       touch-action: none;
-      cursor: grab;
+      cursor: var(--cursor-move-dark);
     }
 
     .node-card.dragging-card {
       box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.45), 0 24px 54px -10px rgba(15, 23, 42, 0.32);
       z-index: 30;
       opacity: 0.97;
+      transition: none !important;
+      will-change: left, top;
     }
 
     .node-card.search-match {
@@ -392,17 +366,13 @@
       gap: 6px;
       padding: 9px 11px;
       border-bottom: 1px solid var(--border);
-      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L8.5 5.5H11V11H5.5V8.5L2 12L5.5 15.5V13H11V18.5H8.5L12 22L15.5 18.5H13V13H18.5V15.5L22 12L18.5 8.5V11H13V5.5H15.5L12 2Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
+      cursor: var(--cursor-move-dark);
       flex-shrink: 0;
       touch-action: none;
       user-select: none;
     }
 
-    .node-header:active {
-      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%232563eb' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E") 12 12, grabbing;
-    }
-
-    .node-header:active { cursor: grabbing; }
+    .node-header:active { cursor: var(--cursor-move-active); }
 
     .node-drag-grip {
       display: inline-flex;
@@ -417,7 +387,7 @@
       letter-spacing: -1px;
       background: rgba(15, 23, 42, 0.05);
       flex-shrink: 0;
-      cursor: grab;
+      cursor: var(--cursor-move-dark);
     }
 
     .node-card.selected .node-drag-grip {
@@ -733,7 +703,6 @@
 
     .pdf-canvas-wrap canvas { display: block; }
 
-    /* Highlight & Pin SVG Overlay */
     .pdf-annot-overlay {
       position: absolute;
       inset: 0;
@@ -762,7 +731,6 @@
       border: 1.5px solid #fff;
     }
 
-    /* Selectable PDF.js Text Layer */
     .pdf-text-layer {
       position: absolute;
       inset: 0;
@@ -785,7 +753,6 @@
       background: rgba(37, 99, 235, 0.65);
     }
 
-    /* Selection Action Bar inside PDF Shell */
     .pdf-selection-bar {
       display: flex;
       align-items: center;
@@ -938,7 +905,6 @@
       pointer-events: none;
     }
 
-    /* Floating Canvas Pan / Navigator Pad (works even when a large PDF covers 100% of screen) */
     .canvas-nav-pad {
       pointer-events: auto;
       display: flex;
@@ -961,7 +927,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      cursor: grab;
+      cursor: var(--cursor-move-dark);
       touch-action: none;
       position: relative;
       font-size: 15px;
@@ -970,7 +936,7 @@
     }
 
     .pan-joystick:active, .pan-joystick.grabbing {
-      cursor: grabbing;
+      cursor: var(--cursor-move-active);
       background: #dbeafe;
       border-color: #2563eb;
       color: #1d4ed8;
@@ -1313,6 +1279,7 @@
       <button class="btn" onclick="deleteSelectedNode()" style="color:#dc2626;" title="Delete Selected Block (Del)">🗑️ Delete</button>
       <button class="btn" id="btn-pan-mode" onclick="togglePanMode()" title="Pan Canvas Mode (drag anywhere, even over full-screen PDFs)">✋ Pan</button>
       <button class="btn" id="btn-link-mode" onclick="toggleLinkMode()">🔗 Link</button>
+      <button class="btn" id="btn-default-line" onclick="openDefaultLineModal()" title="Set Default Line Style &amp; Color (Solid / Dashed / Bidirectional)">━ Line Default</button>
       <button class="btn" onclick="openModal('modal-tidy')">⑂ Tidy</button>
       <button class="btn btn-icon" onclick="toggleExpandAll(true)" title="Expand All Blocks">⤢</button>
       <button class="btn btn-icon" onclick="toggleExpandAll(false)" title="Collapse All Blocks">⤡</button>
@@ -1416,7 +1383,7 @@
     </div>
   </div>
 
-  <!-- 2b. Rename Mind Map Modal (Custom UI — No browser prompt()) -->
+  <!-- 2b. Rename Mind Map Modal -->
   <div class="modal-backdrop" id="modal-rename-map" onclick="closeModalOnBackdrop(event, 'modal-rename-map')">
     <div class="modal-card">
       <div class="modal-header">
@@ -1693,12 +1660,47 @@
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;">
           <button type="button" class="btn" style="flex:1;" onclick="reverseEditingEdge()">⇄ Reverse Direction</button>
           <button type="button" class="btn btn-drive" style="flex:1;" onclick="insertNodeOnEditingEdge()">⊕ Insert Block on Line</button>
+          <button type="button" class="btn" style="flex:1;" onclick="setCurrentEdgeStyleAsDefault()">⭐ Set as Default Line</button>
         </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn" style="color:#dc2626; margin-right:auto;" onclick="deleteEditingEdge()">🗑️ Delete Line</button>
         <button type="button" class="btn" onclick="closeModal('modal-edge-inspector')">Cancel</button>
         <button type="button" class="btn btn-blue" onclick="saveEditingEdge()">Save Line</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7c. Default Line Style Selector Modal -->
+  <div class="modal-backdrop" id="modal-default-line" onclick="closeModalOnBackdrop(event, 'modal-default-line')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">⚙️ Default Connector Line Style</div>
+        <button class="modal-close" onclick="closeModal('modal-default-line')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0; color:var(--text-secondary);">
+          Choose the default arrow style and color applied whenever you create new <strong>🔗 Link</strong> connections or <strong>+ Child</strong> branches:
+        </p>
+        <div class="form-group">
+          <label class="form-label">Default Link Style (🔗 Link Tool)</label>
+          <div class="mode-toggle-group" style="grid-template-columns: 1fr 1fr 1fr; margin-bottom:0;">
+            <div class="mode-pill" id="def-link-tree" onclick="selectDefaultLinkStyle('tree')">━ Solid Arrow</div>
+            <div class="mode-pill" id="def-link-cross" onclick="selectDefaultLinkStyle('cross')">┄ Dashed Line</div>
+            <div class="mode-pill" id="def-link-double" onclick="selectDefaultLinkStyle('double')">⇄ Bidirectional</div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Default Line Color</label>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;" id="def-line-color-picker"></div>
+        </div>
+        <div style="padding-top:8px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span style="font-size:12px; color:var(--text-secondary);">Apply this style to all existing lines in current map:</span>
+          <button type="button" class="btn" onclick="applyDefaultLineToAllExisting()">Apply to All</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-blue" onclick="closeModal('modal-default-line')">Done</button>
       </div>
     </div>
   </div>
@@ -1770,6 +1772,7 @@
           <li><strong>Select &amp; Move Blocks:</strong> Tap any block to select it, then touch &amp; drag its top header bar (<code>⠿</code>) to move it smoothly across the canvas.</li>
           <li><strong>Pan Over Full-Screen PDFs:</strong> When a large PDF covers the screen, drag the bottom-right <strong>✥ Trackpad</strong>, toggle <strong>✋ Pan / Pan Canvas</strong>, use two fingers anywhere on screen, or hold <code>Space + Drag</code>.</li>
           <li><strong>Corner-Resizable PDF Blocks:</strong> Drag the bottom-right corner grip (<code>⌟</code>) on any block with mouse or touch, or use the size preset button (<code>↔</code>) to expand for comfortable PDF reading.</li>
+          <li><strong>Default Connector Line Style:</strong> Tap <strong>━ Line Default</strong> in the toolbar (or <strong>⭐ Set as Default Line</strong> when inspecting any arrow) to set Solid, Dashed, or Bidirectional lines as your default.</li>
           <li><strong>PDF Annotations &amp; Indexing:</strong> Select PDF text to highlight or <strong>Extract to Child Block</strong>; toggle <strong>📌 Pin</strong> to drop page notes; use <strong>📑 TOC</strong> and <strong>🔍</strong> to browse chapters and full-text page indexes.</li>
         </ul>
       </div>
@@ -1991,6 +1994,12 @@
     let spacePanHeld = false;
     let searchQuery = "";
     let importMode = "new";
+
+    // Persistent Default Line Settings
+    let defaultLinkPrefs = JSON.parse(localStorage.getItem("rectmap_default_link_prefs") || "null") || {
+      type: "tree",
+      color: "#64748b"
+    };
 
     let undoStack = [];
     let redoStack = [];
@@ -2348,7 +2357,7 @@
           card.classList.add("search-match");
         }
 
-        // Card Header (Dedicated Touch & Mouse Drag Handle with ⠿ grip)
+        // Card Header
         const header = document.createElement("div");
         header.className = "node-header";
         const outTreeEdges = currentMap.edges.filter((e) => e.source === node.id && e.type !== "cross");
@@ -2487,7 +2496,7 @@
           });
         });
 
-        // Scrollable Inner Area (Markdown + PDF Reader + Attachment Chips)
+        // Scrollable Inner Area
         const scrollArea = document.createElement("div");
         scrollArea.className = "node-scroll-content";
 
@@ -2586,7 +2595,7 @@
 
         card.appendChild(scrollArea);
 
-        // Footer (Color Swatches + Expand/Collapse)
+        // Footer
         const footer = document.createElement("div");
         footer.className = "node-footer";
 
@@ -2748,7 +2757,6 @@
       node.annotations = node.annotations || [];
       const state = node.pdfState;
 
-      // 1. PDF Toolbar
       const toolbar = document.createElement("div");
       toolbar.className = "card-pdf-toolbar";
       toolbar.innerHTML = `
@@ -2772,18 +2780,15 @@
         </div>
       `;
 
-      // 2. Collapsible Drawer
       const drawer = document.createElement("div");
       drawer.className = "card-pdf-drawer";
       drawer.style.display = "none";
 
-      // 3. PDF Stage
       const stage = document.createElement("div");
       stage.className = "card-pdf-stage" + (state.pinMode ? " pin-cursor" : "");
       if (isFullscreen) stage.style.maxHeight = "60dvh";
       stage.innerHTML = `<div style="color:#cbd5e1;font-size:12px;padding:24px;">Loading PDF &amp; building search index...</div>`;
 
-      // 4. Text Selection Action Bar
       const selBar = document.createElement("div");
       selBar.className = "pdf-selection-bar";
       selBar.style.display = "none";
@@ -2868,7 +2873,8 @@
           source: node.id,
           target: newId,
           type: "tree",
-          color: "#64748b"
+          color: defaultLinkPrefs.color || "#64748b",
+          label: ""
         });
         selectedNodeId = newId;
         await saveMapToDB(currentMap);
@@ -3398,19 +3404,19 @@
 
     function renderEdges() {
       const layer = document.getElementById("edges-layer");
+      if (!layer || !currentMap) return;
       layer.innerHTML = "";
       const nodeMap = new Map();
-      document.querySelectorAll(".node-card").forEach((el) => {
-        const id = el.dataset.id;
-        const n = currentMap.nodes.find((item) => item.id === id);
-        if (n) {
-          nodeMap.set(id, {
-            x: n.x,
-            y: n.y,
-            w: el.offsetWidth || n.width || 340,
-            h: el.offsetHeight || n.height || 160
-          });
-        }
+      currentMap.nodes.forEach((n) => {
+        const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
+        const pdfList = getNodePdfAttachments(n);
+        const defaultW = pdfList.length > 0 && !n.collapsed ? 480 : 340;
+        nodeMap.set(n.id, {
+          x: Number(n.x) || 0,
+          y: Number(n.y) || 0,
+          w: el ? el.offsetWidth : n.width || defaultW,
+          h: el ? el.offsetHeight : (n.collapsed ? 155 : n.height || 180)
+        });
       });
 
       const outgoingByNode = new Map();
@@ -3491,7 +3497,6 @@
         layer.appendChild(path);
         layer.appendChild(hit);
 
-        // Render clean pill only when custom label exists OR when connected node is selected (keeps large trees uncluttered)
         if (edge.label || isHighlighted) {
           const branchIndex = outIdx + 1;
           const totalBranches = outList.length;
@@ -3597,6 +3602,76 @@
       closeModal("modal-edge-inspector");
       renderAll();
       showToast("Line updated");
+    }
+
+    function saveDefaultLinkPrefs() {
+      localStorage.setItem("rectmap_default_link_prefs", JSON.stringify(defaultLinkPrefs));
+      const btn = document.getElementById("btn-default-line");
+      if (btn) {
+        const icon = defaultLinkPrefs.type === "cross" ? "┄" : defaultLinkPrefs.type === "double" ? "⇄" : "━";
+        btn.textContent = `${icon} Line Default`;
+      }
+    }
+
+    function setCurrentEdgeStyleAsDefault() {
+      if (!editingEdgeDraft) return;
+      defaultLinkPrefs = {
+        type: editingEdgeDraft.type || "tree",
+        color: editingEdgeDraft.color || "#64748b"
+      };
+      saveDefaultLinkPrefs();
+      showToast(`Set as default line (${defaultLinkPrefs.type === "cross" ? "Dashed" : defaultLinkPrefs.type === "double" ? "Bidirectional" : "Solid"})`);
+    }
+
+    function openDefaultLineModal() {
+      selectDefaultLinkStyle(defaultLinkPrefs.type || "tree", false);
+      renderDefaultLineColorPicker();
+      openModal("modal-default-line");
+    }
+
+    function selectDefaultLinkStyle(type, notify = true) {
+      defaultLinkPrefs.type = type;
+      saveDefaultLinkPrefs();
+      ["tree", "cross", "double"].forEach((t) => {
+        document.getElementById(`def-link-${t}`)?.classList.toggle("active", t === type);
+      });
+      if (notify) {
+        showToast(`Default line set to ${type === "cross" ? "Dashed" : type === "double" ? "Bidirectional" : "Solid"}`);
+      }
+    }
+
+    function renderDefaultLineColorPicker() {
+      const picker = document.getElementById("def-line-color-picker");
+      if (!picker) return;
+      const edgePalette = ["#64748b", "#2563eb", "#10b981", "#8b5cf6", "#f59e0b", "#f43f5e"];
+      picker.innerHTML = "";
+      edgePalette.forEach((hex) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn";
+        btn.style.background = hex;
+        btn.style.width = "32px";
+        btn.style.padding = "0";
+        btn.style.outline = defaultLinkPrefs.color === hex ? "2.5px solid #0f172a" : "none";
+        btn.onclick = () => {
+          defaultLinkPrefs.color = hex;
+          saveDefaultLinkPrefs();
+          renderDefaultLineColorPicker();
+        };
+        picker.appendChild(btn);
+      });
+    }
+
+    async function applyDefaultLineToAllExisting() {
+      if (!currentMap || !currentMap.edges.length) return;
+      pushHistory();
+      currentMap.edges.forEach((e) => {
+        e.type = defaultLinkPrefs.type || "tree";
+        e.color = defaultLinkPrefs.color || "#64748b";
+      });
+      await saveMapToDB(currentMap);
+      renderAll();
+      showToast(`Updated all ${currentMap.edges.length} lines to default style`);
     }
 
     async function reverseEditingEdge() {
@@ -3717,7 +3792,7 @@
           source: parent.id,
           target: newId,
           type: "tree",
-          color: "#64748b",
+          color: defaultLinkPrefs.color || "#64748b",
           label: ""
         });
       }
@@ -3799,8 +3874,8 @@
         id: "e-" + Date.now().toString(36),
         source: linkSourceId,
         target: nodeId,
-        type: "cross",
-        color: "#3b82f6",
+        type: defaultLinkPrefs.type || "tree",
+        color: defaultLinkPrefs.color || "#64748b",
         label: ""
       });
       linkMode = false;
@@ -3808,7 +3883,7 @@
       document.getElementById("btn-link-mode").classList.remove("btn-active");
       await saveMapToDB(currentMap);
       renderAll();
-      showToast("Cross-link created");
+      showToast("Connection line created");
     }
 
     async function toggleExpandAll(expand) {
@@ -3958,7 +4033,6 @@
           });
         });
       } else {
-        // Recursive subtree-height layout: guarantees zero card overlap for arbitrarily large trees
         function measureH(id, seen = new Set()) {
           if (spanMemo.has(id)) return spanMemo.get(id);
           seen.add(id);
@@ -4049,7 +4123,6 @@
       const availW = Math.max(240, window.innerWidth - sidePad * 2);
       const availH = Math.max(200, window.innerHeight - topChromeOffset - bottomOffset);
 
-      // Unbounded fit-to-screen scale so arbitrarily large mind maps fit completely in a single view
       const rawScale = Math.min(availW / contentW, availH / contentH);
       const scale = Math.min(1.15, Math.max(0.03, rawScale));
 
@@ -4819,7 +4892,6 @@
         const folderId = await ensureDriveFolder(token, acc.email);
         const delSet = getDeletedIdsSet(accountKey);
 
-        // 1. Fetch remote vault-index.json if present
         let remoteDeleted = [];
         const idxQ = encodeURIComponent(`name='${VAULT_INDEX_FILE}' and '${folderId}' in parents and trashed=false`);
         const idxRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${idxQ}&fields=files(id)`, {
@@ -4840,7 +4912,6 @@
           }
         }
 
-        // 2. List all remote map-*.json files
         const filesQ = encodeURIComponent(`'${folderId}' in parents and name contains 'map-' and trashed=false`);
         const filesRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${filesQ}&fields=files(id,name)`, {
           headers: { Authorization: `Bearer ${token}` }
@@ -4866,14 +4937,12 @@
           remoteById.set(rMap.id, rMap);
         }
 
-        // Remove locally deleted maps that were deleted on another device
         for (const localM of [...maps]) {
           if (delSet.has(localM.id)) {
             await deleteMapFromDB(localM.id, accountKey);
           }
         }
 
-        // 3. Two-way merge by updatedAt
         for (const [id, rMap] of remoteById.entries()) {
           const lMap = maps.find((m) => m.id === id);
           if (!lMap || (rMap.updatedAt || 0) > (lMap.updatedAt || 0) + 1500) {
@@ -4893,7 +4962,6 @@
           }
         }
 
-        // 4. Update vault-index.json manifest
         await uploadJsonToDriveFolder(token, folderId, VAULT_INDEX_FILE, {
           accountEmail: acc.email,
           updatedAt: Date.now(),
@@ -5043,7 +5111,7 @@
           };
           nodes.push(current);
           if (parent) {
-            edges.push({ id: "e-" + id, source: parent.id, target: id, type: "tree", color: "#64748b", label: "" });
+            edges.push({ id: "e-" + id, source: parent.id, target: id, type: "tree", color: defaultLinkPrefs.color || "#64748b", label: "" });
           }
           stack.push({ depth, id });
         } else if (bulletMatch && nodes.length === 0) {
@@ -5068,7 +5136,7 @@
           };
           nodes.push(current);
           if (parent) {
-            edges.push({ id: "e-" + id, source: parent.id, target: id, type: "tree", color: "#64748b", label: "" });
+            edges.push({ id: "e-" + id, source: parent.id, target: id, type: "tree", color: defaultLinkPrefs.color || "#64748b", label: "" });
           }
           stack.push({ depth: indent, id });
         } else {
@@ -5135,7 +5203,7 @@
           annotations: []
         });
         if (parentId) {
-          edges.push({ id: "e-" + id, source: parentId, target: id, type: "tree", color: "#64748b", label: "" });
+          edges.push({ id: "e-" + id, source: parentId, target: id, type: "tree", color: defaultLinkPrefs.color || "#64748b", label: "" });
         }
         Array.from(el.children)
           .filter((c) => c.tagName.toLowerCase() === "outline")
@@ -5160,7 +5228,7 @@
           annotations: []
         });
         if (parentId) {
-          edges.push({ id: "e-" + id, source: parentId, target: id, type: "tree", color: "#64748b", label: "" });
+          edges.push({ id: "e-" + id, source: parentId, target: id, type: "tree", color: defaultLinkPrefs.color || "#64748b", label: "" });
         }
         Array.from(el.children)
           .filter((c) => c.tagName.toLowerCase() === "node")
@@ -5238,7 +5306,7 @@
             source: anchorNode.id,
             target: idMap.get(rootIncoming.id),
             type: "tree",
-            color: "#64748b",
+            color: defaultLinkPrefs.color || "#64748b",
             label: ""
           });
         }
@@ -5400,7 +5468,6 @@
         renderNodes();
         await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 40)));
 
-        // Run tidy horizontal layout so every expanded block & edge aligns cleanly without clashes
         const nodeById = new Map(currentMap.nodes.map((n) => [n.id, n]));
         const sizeOf = (n) => {
           const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
@@ -5698,7 +5765,6 @@
       const shield = document.getElementById("pan-shield");
       const joystick = document.getElementById("pan-joystick");
 
-      // 1. Background Canvas Pan (Mouse + Touch)
       vp.addEventListener("mousedown", (e) => {
         if (e.button !== 0) return;
         if (e.target !== vp && e.target.id !== "world" && e.target.id !== "edges-svg") return;
@@ -5734,7 +5800,6 @@
         { passive: true }
       );
 
-      // 2. Fullscreen Pan Shield (when Pan Mode is active or Space is held — works even over huge PDFs)
       shield.addEventListener("mousedown", (e) => {
         if (e.button !== 0) return;
         isPanning = true;
@@ -5754,7 +5819,6 @@
         { passive: true }
       );
 
-      // 3. Bottom-Right Floating Pan Trackpad (✥)
       joystick.addEventListener("mousedown", (e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
@@ -5777,7 +5841,6 @@
         { passive: true }
       );
 
-      // 4. Unified Move Handler (Card Drag + Corner Resize + Canvas Pan + Two-Finger Pan/Pinch)
       const handleGlobalMove = (clientX, clientY, e) => {
         if (resizingNode) {
           if (e && e.cancelable) e.preventDefault();
@@ -5807,7 +5870,13 @@
             activeCardDrag.node.y = Math.round(activeCardDrag.origY + dy);
             activeCardDrag.cardEl.style.left = `${activeCardDrag.node.x}px`;
             activeCardDrag.cardEl.style.top = `${activeCardDrag.node.y}px`;
-            renderEdges();
+            if (!activeCardDrag.rafScheduled) {
+              activeCardDrag.rafScheduled = true;
+              requestAnimationFrame(() => {
+                if (activeCardDrag) activeCardDrag.rafScheduled = false;
+                renderEdges();
+              });
+            }
           }
           return;
         }
@@ -5844,7 +5913,6 @@
         { passive: false }
       );
 
-      // 5. Unified End Handler
       const handleGlobalEnd = async () => {
         twoFingerStart = null;
         if (resizingNode) {
@@ -5856,6 +5924,7 @@
           const dragState = activeCardDrag;
           dragState.cardEl.classList.remove("dragging-card");
           activeCardDrag = null;
+          renderEdges();
           if (dragState.moved) {
             await saveMapToDB(currentMap);
           } else if (dragState.pendingExpandOnTap) {
@@ -5875,7 +5944,6 @@
       window.addEventListener("mouseup", handleGlobalEnd);
       window.addEventListener("touchend", handleGlobalEnd);
 
-      // 6. Wheel Zoom
       vp.addEventListener(
         "wheel",
         (e) => {
@@ -5939,6 +6007,7 @@
        ========================================================================= */
     window.onload = async function () {
       try {
+        saveDefaultLinkPrefs();
         db = await openVaultDB();
         setupViewportGestures();
 

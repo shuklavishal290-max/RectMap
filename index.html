@@ -2250,22 +2250,13 @@
        ========================================================================= */
     function normalizeBracketsForKatex(rawTex) {
       let t = String(rawTex || "");
-      // Avoid touching matrix/array/cases environments where \left( or \left[ is part of a matrix
-      if (/\\begin\{(p|b|B|v|V)?matrix\}|\\begin\{array\}|\\begin\{cases\}/.test(t)) {
-        return t;
+      // Preserve \left(...\right), \left[...\right], \left\{...\right\} and matrix/cases delimiters
+      // so KaTeX adapts bracket height/size dynamically to what is inside.
+      // Only strip redundant outer \bigl/\bigr or \Bigl/\Bigr if they over-inflate tiny single-line tokens.
+      const isComplexOrMatrix = /\\begin\{(p|b|B|v|V)?matrix\}|\\begin\{array\}|\\begin\{cases\}|\\frac|\\dfrac|\\tfrac|\\sum|\\int|\\prod|\\lim|\\over/.test(t);
+      if (!isComplexOrMatrix) {
+        t = t.replace(/\\bigl\s*|\\bigr\s*|\\Bigl\s*|\\Bigr\s*|\\biggl\s*|\\biggr\s*|\\Biggl\s*|\\Biggr\s*/g, "");
       }
-      // Convert \left( ... \right) -> ( ... ), \left[ ... \right] -> [ ... ], \left\{ ... \right\} -> \{ ... \}
-      // so tall/multi-line expressions use crisp normal/sized delimiters instead of giant stretched parentheses
-      t = t
-        .replace(/\\left\s*\(/g, "(")
-        .replace(/\\right\s*\)/g, ")")
-        .replace(/\\left\s*\[/g, "[")
-        .replace(/\\right\s*\]/g, "]")
-        .replace(/\\left\s*\\\{/g, "\\{")
-        .replace(/\\right\s*\\\}/g, "\\}")
-        .replace(/\\left\s*\|/g, "|")
-        .replace(/\\right\s*\|/g, "|")
-        .replace(/\\bigl\s*|\\bigr\s*|\\Bigl\s*|\\Bigr\s*|\\biggl\s*|\\biggr\s*|\\Biggl\s*|\\Biggr\s*/g, "");
       return t;
     }
 
@@ -2313,6 +2304,7 @@
       if (currentMap && currentMap.id) {
         try {
           localStorage.setItem(`rectmap_cam_${currentMap.id}`, JSON.stringify(cam));
+          localStorage.setItem(`rectmap_active_map_${getCurrentAccountKey()}`, currentMap.id);
         } catch (e) {}
       }
     }
@@ -4436,52 +4428,55 @@
       });
     }
 
-    function openRenameMapModal(mapId) {
-      const target = maps.find((m) => m.id === mapId);
-      if (!target) return;
-      renamingMapId = mapId;
-      const inp = document.getElementById("rename-map-input");
-      inp.value = target.title;
-      openModal("modal-rename-map");
-      setTimeout(() => {
-        inp.focus();
-        inp.select();
-      }, 40);
-    }
-
-    async function confirmRenameMap() {
-      const target = maps.find((m) => m.id === renamingMapId);
-      if (!target) {
-        closeModal("modal-rename-map");
-        return;
-      }
-      const newTitle = document.getElementById("rename-map-input").value.trim();
-      if (!newTitle) {
-        showToast("Please enter a valid title");
-        return;
-      }
-      target.title = newTitle;
-      await saveMapToDB(target, true);
-      if (currentMap && currentMap.id === target.id) {
-        currentMap.title = newTitle;
-        document.getElementById("btn-current-map").textContent = newTitle;
-      }
-      closeModal("modal-rename-map");
-      renderVaultList();
-      showToast(`Renamed to "${newTitle}"`);
-    }
-
-    async function switchMap(mapId) {
-      const found = maps.find((m) => m.id === mapId);
-      if (!found) return;
-      currentMap = found;
-      selectedNodeId = currentMap.nodes[0]?.id || null;
+    async function switchActiveNamespace(newAccountKey) {
       undoStack = [];
       redoStack = [];
+      maps = await loadMapsForAccount(newAccountKey);
+
+      if (maps.length === 0) {
+        if (newAccountKey === "local") {
+          const defaults = getDefaultMapsForNamespace("local");
+          for (const m of defaults) {
+            await saveMapToDB(m, false, true);
+          }
+          maps = defaults;
+        } else {
+          const emailLabel = newAccountKey.replace(/^acct_/, "");
+          const starter = {
+            id: "map-welcome-" + Date.now().toString(36),
+            accountKey: newAccountKey,
+            title: "My Research Workspace",
+            updatedAt: Date.now(),
+            nodes: [
+              {
+                id: "n-root-" + Date.now().toString(36),
+                title: "My Research Workspace",
+                color: "blue",
+                x: 100,
+                y: 220,
+                width: 360,
+                height: null,
+                collapsed: false,
+                content: `Isolated workspace for **${emailLabel}**.\n\n- Tap **📄** on any card header to embed a PDF with binary Google Drive sync.\n- Drag the bottom-right corner (\`⌟\`) to resize any block for reading.`,
+                attachments: [],
+                pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
+                annotations: []
+              }
+            ],
+            edges: []
+          };
+          await saveMapToDB(starter, false, true);
+          maps = [starter];
+        }
+      }
+
+      maps.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      let savedMapId = null;
       try {
-        localStorage.setItem(`rectmap_active_map_${getCurrentAccountKey()}`, currentMap.id);
+        savedMapId = localStorage.getItem(`rectmap_active_map_${newAccountKey}`);
       } catch (e) {}
-      closeModal("modal-vault");
+      currentMap = maps.find((m) => m.id === savedMapId) || maps[0];
+      selectedNodeId = currentMap.nodes[0]?.id || null;
       renderAll();
 
       let restoredCam = null;
@@ -5706,109 +5701,240 @@
 
     async function captureExpandedAndTidiedCanvas() {
       if (!currentMap || currentMap.nodes.length === 0) return null;
-      if (!window.htmlToImage) {
-        throw new Error("Snapshot renderer still loading — please try again in a second");
+
+      // Fast non-DOM-cloning 2D canvas renderer (preserves user's exact layout, positions, and open blocks)
+      const katexCss = await getInlineKatexCssText();
+      const measureCanvas = document.createElement("canvas");
+      const mCtx = measureCanvas.getContext("2d");
+      mCtx.font = "13px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
+
+      const nodeById = new Map(currentMap.nodes.map((n) => [n.id, n]));
+      const cardLayouts = new Map();
+
+      for (const n of currentMap.nodes) {
+        const pdfList = getNodePdfAttachments(n);
+        const w = Math.max(360, n.width || (pdfList.length > 0 ? 480 : 380));
+        const padX = 16;
+        const innerW = w - padX * 2;
+        const renderItems = await buildCardExportRenderItems(mCtx, n.content || "", innerW, katexCss);
+        if (pdfList.length > 0) {
+          const activePage = n.pdfState?.page || 1;
+          renderItems.push({
+            type: "line",
+            segments: [{ kind: "text", text: `📄 Attached PDF: ${pdfList.map((p) => p.att.name).join(", ")} (Page ${activePage})` }],
+            h: 22
+          });
+        }
+        const headerH = 40;
+        const contentH = renderItems.reduce((sum, it) => sum + it.h, 0);
+        const bodyH = Math.max(48, contentH + 24);
+        cardLayouts.set(n.id, {
+          node: n,
+          w,
+          h: headerH + bodyH,
+          x: n.x,
+          y: n.y,
+          renderItems
+        });
       }
 
-      const snapshotState = JSON.parse(JSON.stringify(currentMap));
-      const prevSelected = selectedNodeId;
-      const prevCam = { ...cam };
-      const edgesSvg = document.getElementById("edges-svg");
-      const prevSvgWidth = edgesSvg?.style.width || "";
-      const prevSvgHeight = edgesSvg?.style.height || "";
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      cardLayouts.forEach((item) => {
+        minX = Math.min(minX, item.x);
+        minY = Math.min(minY, item.y);
+        maxX = Math.max(maxX, item.x + item.w);
+        maxY = Math.max(maxY, item.y + item.h);
+      });
 
-      try {
-        selectedNodeId = null;
-        // Expand every block in-place while keeping exact user/preset coordinates and structure
-        currentMap.nodes.forEach((n) => {
-          n.collapsed = false;
-        });
+      const pad = 64;
+      const totalW = Math.max(400, Math.ceil(maxX - minX + pad * 2));
+      const totalH = Math.max(300, Math.ceil(maxY - minY + pad * 2));
 
-        document.body.classList.add("export-capturing");
-        renderAll();
-        await new Promise((r) => setTimeout(r, 80));
+      const area = Math.max(1, totalW * totalH);
+      const scale = Math.min(1.6, Math.max(0.75, Math.sqrt(28000000 / area)));
 
-        const sizeOf = (n) => {
-          const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
-          const pdfList = getNodePdfAttachments(n);
-          const defaultW = pdfList.length > 0 ? 480 : 340;
-          return {
-            w: el?.offsetWidth || n.width || defaultW,
-            h: el?.offsetHeight || n.height || 220
-          };
-        };
+      const outCanvas = document.createElement("canvas");
+      outCanvas.width = Math.round(totalW * scale);
+      outCanvas.height = Math.round(totalH * scale);
+      const ctx = outCanvas.getContext("2d");
+      ctx.scale(scale, scale);
 
-        let minX = Infinity,
-          minY = Infinity,
-          maxX = -Infinity,
-          maxY = -Infinity;
-        currentMap.nodes.forEach((n) => {
-          const sz = sizeOf(n);
-          minX = Math.min(minX, n.x);
-          minY = Math.min(minY, n.y);
-          maxX = Math.max(maxX, n.x + sz.w);
-          maxY = Math.max(maxY, n.y + sz.h);
-        });
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(0, 0, totalW, totalH);
+      ctx.fillStyle = "#cbd5e1";
+      for (let gx = 12; gx < totalW; gx += 24) {
+        for (let gy = 12; gy < totalH; gy += 24) {
+          ctx.beginPath();
+          ctx.arc(gx, gy, 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
 
-        const pad = 48;
-        const totalW = Math.ceil(maxX - minX + pad * 2);
-        const totalH = Math.ceil(maxY - minY + pad * 2);
+      const ox = pad - minX;
+      const oy = pad - minY;
 
-        if (edgesSvg) {
-          edgesSvg.style.width = `${totalW}px`;
-          edgesSvg.style.height = `${totalH}px`;
+      currentMap.edges.forEach((edge) => {
+        const s = cardLayouts.get(edge.source);
+        const t = cardLayouts.get(edge.target);
+        if (!s || !t) return;
+
+        const strokeCol = edge.color || (edge.type === "cross" ? "#3b82f6" : "#64748b");
+        ctx.save();
+        ctx.strokeStyle = strokeCol;
+        ctx.fillStyle = strokeCol;
+        ctx.lineWidth = edge.type === "cross" ? 1.8 : 2.1;
+        if (edge.type === "cross") ctx.setLineDash([6, 5]);
+
+        let sx, sy, tx, ty, c1x, c1y, c2x, c2y, angle;
+        if (edge.type === "cross" || edge.type === "double") {
+          const goDown = (t.y + t.h / 2) >= (s.y + s.h / 2);
+          sx = s.x + ox + s.w / 2;
+          sy = (goDown ? s.y + s.h : s.y) + oy;
+          tx = t.x + ox + t.w / 2;
+          ty = (goDown ? t.y : t.y + t.h) + oy;
+          const spanY = Math.max(44, Math.abs(ty - sy) * 0.42);
+          c1x = sx;
+          c1y = goDown ? sy + spanY : sy - spanY;
+          c2x = tx;
+          c2y = goDown ? ty - spanY : ty + spanY;
+          angle = Math.atan2(ty - c2y, tx - c2x);
+        } else {
+          sx = s.x + ox + s.w;
+          sy = s.y + oy + s.h / 2;
+          tx = t.x + ox;
+          ty = t.y + oy + t.h / 2;
+          const dx = Math.max(60, Math.abs(tx - sx) * 0.45);
+          c1x = sx + dx;
+          c1y = sy;
+          c2x = tx - dx;
+          c2y = ty;
+          angle = Math.atan2(ty - c2y, tx - c2x);
         }
 
-        const world = document.getElementById("world");
-        world.style.transform = `translate(${pad - minX}px, ${pad - minY}px) scale(1)`;
-        world.style.width = `${totalW}px`;
-        world.style.height = `${totalH}px`;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.bezierCurveTo(c1x, c1y, c2x, c2y, tx, ty);
+        ctx.stroke();
 
-        // Keep pixel count well within browser limits so large expanded math charts never stall the tab
-        const area = Math.max(1, totalW * totalH);
-        const maxDim = Math.max(totalW, totalH);
-        const pixelRatio = Math.min(
-          1.35,
-          Math.max(0.5, Math.min(3200 / maxDim, Math.sqrt(7500000 / area)))
-        );
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - 8 * Math.cos(angle - Math.PI / 6), ty - 8 * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(tx - 8 * Math.cos(angle + Math.PI / 6), ty - 8 * Math.sin(angle + Math.PI / 6));
+        ctx.closePath();
+        ctx.fill();
 
-        await new Promise((r) => setTimeout(r, 40));
+        if (edge.label) {
+          const mx = (sx + tx) / 2;
+          const my = (sy + ty) / 2;
+          ctx.font = "600 11px Inter, sans-serif";
+          const lw = ctx.measureText(edge.label).width + 14;
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(mx - lw / 2, my - 10, lw, 20, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#0f172a";
+          ctx.textAlign = "center";
+          ctx.fillText(edge.label, mx, my + 4);
+          ctx.textAlign = "left";
+        }
+        ctx.restore();
+      });
 
-        const dataUrl = await window.htmlToImage.toPng(world, {
-          width: totalW,
-          height: totalH,
-          pixelRatio,
-          skipFonts: true,
-          backgroundColor: "#f8fafc",
-          cacheBust: false,
-          style: {
-            backgroundImage: "radial-gradient(#cbd5e1 1.35px, transparent 1.35px)",
-            backgroundSize: "24px 24px",
-            backgroundPosition: "0px 0px"
+      const themeMap = {
+        blue:   { border: "#93c5fd", header: "#eff6ff", dot: "#2563eb" },
+        green:  { border: "#86efac", header: "#f0fdf4", dot: "#10b981" },
+        purple: { border: "#c4b5fd", header: "#f5f3ff", dot: "#8b5cf6" },
+        amber:  { border: "#fcd34d", header: "#fffbeb", dot: "#f59e0b" },
+        rose:   { border: "#fda4af", header: "#fff1f2", dot: "#f43f5e" },
+        slate:  { border: "#cbd5e1", header: "#f8fafc", dot: "#334155" }
+      };
+
+      cardLayouts.forEach(({ node, w, h, x, y, renderItems }) => {
+        const cx = x + ox;
+        const cy = y + oy;
+        const theme = themeMap[node.color] || themeMap.blue;
+
+        ctx.save();
+        ctx.shadowColor = "rgba(15, 23, 42, 0.10)";
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 5;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, w, h, 14);
+        ctx.fill();
+
+        ctx.shadowColor = "transparent";
+        ctx.strokeStyle = theme.border;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = theme.header;
+        ctx.fillRect(cx, cy, w, 40);
+        ctx.strokeStyle = theme.border;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + 40);
+        ctx.lineTo(cx + w, cy + 40);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = theme.dot;
+        ctx.beginPath();
+        ctx.roundRect(cx + 14, cy + 16, 8, 8, 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "700 13.5px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
+        let titleStr = String(node.title || "Block").replace(/\$/g, "");
+        while (titleStr.length > 4 && ctx.measureText(titleStr).width > w - 44) {
+          titleStr = titleStr.slice(0, -2) + "…";
+        }
+        ctx.fillText(titleStr, cx + 29, cy + 25);
+
+        ctx.fillStyle = "#1e293b";
+        ctx.font = "13px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
+        let cursorY = cy + 50;
+
+        renderItems.forEach((item) => {
+          if (item.type === "spacer") {
+            cursorY += item.h;
+          } else if (item.type === "mathBlock") {
+            const drawX = cx + Math.max(16, (w - item.w) / 2);
+            ctx.drawImage(item.img, drawX, cursorY + 4, item.w, item.h - 10);
+            cursorY += item.h;
+          } else if (item.type === "line") {
+            let curX = cx + 16;
+            const maxSegH = item.segments.reduce(
+              (acc, s) => Math.max(acc, s.kind === "math" ? s.h : 15),
+              15
+            );
+            const baselineY = cursorY + Math.max(item.h * 0.72, maxSegH * 0.72);
+            item.segments.forEach((seg) => {
+              if (seg.kind === "text") {
+                ctx.fillText(seg.text, curX, baselineY);
+                curX += ctx.measureText(seg.text).width;
+              } else if (seg.kind === "math") {
+                const imgY = cursorY + Math.max(0, (item.h - seg.h) / 2);
+                ctx.drawImage(seg.img, curX, imgY, seg.w, seg.h);
+                curX += seg.w + 2;
+              }
+            });
+            cursorY += Math.max(item.h, maxSegH + 8);
           }
         });
-        if (!dataUrl) throw new Error("Failed to capture canvas image");
+        ctx.restore();
+      });
 
-        await new Promise((r) => setTimeout(r, 20));
-        const ia = new Uint8Array(ab);
-        for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
-        const blob = new Blob([ab], { type: mimeString });
-        const blobUrl = URL.createObjectURL(blob);
-        return { blob, blobUrl, totalW, totalH };
-      } finally {
-        document.body.classList.remove("export-capturing");
-        if (edgesSvg) {
-          edgesSvg.style.width = prevSvgWidth;
-          edgesSvg.style.height = prevSvgHeight;
-        }
-        const world = document.getElementById("world");
-        world.style.width = "";
-        world.style.height = "";
-        currentMap = snapshotState;
-        selectedNodeId = prevSelected;
-        cam = prevCam;
-        renderAll();
-      }
+      const blob = await new Promise((resolve) => outCanvas.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("Failed to encode PNG");
+      const blobUrl = URL.createObjectURL(blob);
+      return { blob, blobUrl, totalW, totalH };
     }
 
     async function exportHighResImage() {

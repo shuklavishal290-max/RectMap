@@ -5466,27 +5466,41 @@
       if (!window.katex) return null;
       const html = katex.renderToString(tex, { displayMode, throwOnError: false });
 
+      // Measure tight inner width & baseline offset without stretching or clipping matrices
       const probe = document.createElement("div");
-      probe.style.cssText = `position:fixed;left:-9999px;top:0;visibility:hidden;font-family:Inter,sans-serif;font-size:13px;color:#0f172a;display:${displayMode ? "block" : "inline-block"};max-width:${maxWidth}px;padding:2px 4px;`;
-      probe.innerHTML = html;
+      probe.style.cssText = `position:fixed;left:-9999px;top:0;visibility:hidden;font-family:Inter,-apple-system,sans-serif;font-size:13.5px;color:#0f172a;display:block;width:max-content;max-width:${maxWidth}px;padding:4px 8px;overflow:visible;`;
+      probe.innerHTML = displayMode
+        ? `<div style="text-align:center;">${html}</div>`
+        : `<span style="display:inline-flex;align-items:baseline;">${html}<span style="display:inline-block;width:0;height:0;overflow:hidden;">Ag</span></span>`;
       document.body.appendChild(probe);
-      const rect = probe.getBoundingClientRect();
+
+      const boxRect = probe.getBoundingClientRect();
+      const katexEl = probe.querySelector(".katex");
+      const katexRect = katexEl ? katexEl.getBoundingClientRect() : boxRect;
+      const baseLineEl = probe.querySelector(".base") || katexEl || probe;
+      const baseRect = baseLineEl.getBoundingClientRect();
+
       document.body.removeChild(probe);
 
-      const w = Math.max(12, Math.ceil(rect.width) + 6);
-      const h = Math.max(16, Math.ceil(rect.height) + 6);
+      // Supersample at 2.5x so exported PNG and 1-page PDF formulas look razor-sharp
+      const dpr = 2.5;
+      const padX = 8;
+      const padY = 6;
+      const w = Math.max(16, Math.ceil(Math.max(katexRect.width, displayMode ? boxRect.width : 0)) + padX * 2);
+      const h = Math.max(18, Math.ceil(katexRect.height) + padY * 2);
+      const baselineRatio = Math.min(0.92, Math.max(0.15, (baseRect.bottom - katexRect.top) / Math.max(1, katexRect.height)));
 
-      const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+      const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w * dpr)}" height="${Math.round(h * dpr)}" viewBox="0 0 ${w} ${h}">
         <style>${katexCss}</style>
-        <foreignObject x="0" y="0" width="${w}" height="${h}">
-          <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Inter,-apple-system,sans-serif;font-size:13px;color:#0f172a;line-height:1.4;padding:2px 3px;${displayMode ? "text-align:center;" : "display:inline-block;"}">${html}</div>
+        <foreignObject x="0" y="0" width="${w}" height="${h}" style="overflow:visible;">
+          <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Inter,-apple-system,sans-serif;font-size:13.5px;color:#0f172a;line-height:1.4;padding:${padY}px ${padX}px;overflow:visible;${displayMode ? "text-align:center;width:100%;" : "display:inline-block;"}">${html}</div>
         </foreignObject>
       </svg>`;
 
       const dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgMarkup);
       return new Promise((resolve) => {
         const img = new Image();
-        img.onload = () => resolve({ img, w, h });
+        img.onload = () => resolve({ img, w, h, baselineRatio });
         img.onerror = () => resolve(null);
         img.src = dataUrl;
       });
@@ -5503,7 +5517,7 @@
         .replace(/\$([^\n$]+?)\$/g, (_, tex) => {
           const idx = mathTokens.length;
           mathTokens.push({ tex: tex.trim(), display: false });
-          return ` @@MATH_INLINE_${idx}@@ `;
+          return `@@MATH_INLINE_${idx}@@`;
         });
 
       const renderedMath = new Map();
@@ -5545,14 +5559,14 @@
         const parts = cleanPara.split(/(@@MATH_INLINE_\d+@@)/g).filter(Boolean);
         let curSegments = [];
         let curX = 0;
-        let curLineH = 20;
+        let curLineH = 21;
 
         const flushLine = () => {
           if (curSegments.length > 0) {
             items.push({ type: "line", segments: curSegments, h: curLineH });
             curSegments = [];
             curX = 0;
-            curLineH = 20;
+            curLineH = 21;
           }
         };
 
@@ -5565,8 +5579,14 @@
               const drawW = Math.min(maxWidth, raster.w);
               const drawH = Math.round(raster.h * (drawW / raster.w));
               if (curX > 0 && curX + drawW > maxWidth) flushLine();
-              curSegments.push({ kind: "math", img: raster.img, w: drawW, h: drawH });
-              curX += drawW + 2;
+              curSegments.push({
+                kind: "math",
+                img: raster.img,
+                w: drawW,
+                h: drawH,
+                baselineRatio: raster.baselineRatio || 0.72
+              });
+              curX += drawW + 1;
               curLineH = Math.max(curLineH, drawH + 4);
             } else {
               const fallbackTxt = mathTokens[mIdx]?.tex || "";
@@ -5870,18 +5890,23 @@
             cursorY += item.h;
           } else if (item.type === "line") {
             let curX = cx + 16;
-            const baselineY = cursorY + item.h * 0.72;
+            const maxSegH = item.segments.reduce(
+              (acc, s) => Math.max(acc, s.kind === "math" ? s.h : 15),
+              15
+            );
+            const baselineY = cursorY + Math.max(item.h * 0.72, maxSegH * 0.75);
             item.segments.forEach((seg) => {
               if (seg.kind === "text") {
                 ctx.fillText(seg.text, curX, baselineY);
                 curX += ctx.measureText(seg.text).width;
               } else if (seg.kind === "math") {
-                const imgY = cursorY + Math.max(0, (item.h - seg.h) / 2);
+                // Align the formula's baseline directly with the surrounding text baseline
+                const imgY = baselineY - seg.h * (seg.baselineRatio || 0.72);
                 ctx.drawImage(seg.img, curX, imgY, seg.w, seg.h);
-                curX += seg.w + 2;
+                curX += seg.w + 1;
               }
             });
-            cursorY += item.h;
+            cursorY += Math.max(item.h, maxSegH + 6);
           }
         });
         ctx.restore();

@@ -5468,7 +5468,7 @@
 
       // Measure tight inner width & baseline offset without stretching or clipping matrices
       const probe = document.createElement("div");
-      probe.style.cssText = `position:fixed;left:-9999px;top:0;visibility:hidden;font-family:Inter,-apple-system,sans-serif;font-size:13.5px;color:#0f172a;display:block;width:max-content;max-width:${maxWidth}px;padding:4px 8px;overflow:visible;`;
+      probe.style.cssText = `position:fixed;left:-9999px;top:0;visibility:hidden;font-family:Inter,-apple-system,sans-serif;font-size:13.5px;color:#0f172a;display:block;width:max-content;max-width:${maxWidth}px;padding:6px 10px;overflow:visible;`;
       probe.innerHTML = displayMode
         ? `<div style="text-align:center;">${html}</div>`
         : `<span style="display:inline-flex;align-items:baseline;">${html}<span style="display:inline-block;width:0;height:0;overflow:hidden;">Ag</span></span>`;
@@ -5482,18 +5482,18 @@
 
       document.body.removeChild(probe);
 
-      // Supersample at 2.5x so exported PNG and 1-page PDF formulas look razor-sharp
+      // Supersample at 2.5x with extra vertical padding so ascenders, subscripts & parentheses never clip
       const dpr = 2.5;
-      const padX = 8;
-      const padY = 6;
+      const padX = 10;
+      const padY = 8;
       const w = Math.max(16, Math.ceil(Math.max(katexRect.width, displayMode ? boxRect.width : 0)) + padX * 2);
-      const h = Math.max(18, Math.ceil(katexRect.height) + padY * 2);
-      const baselineRatio = Math.min(0.92, Math.max(0.15, (baseRect.bottom - katexRect.top) / Math.max(1, katexRect.height)));
+      const h = Math.max(20, Math.ceil(katexRect.height) + padY * 2);
+      const baselineRatio = Math.min(0.88, Math.max(0.2, (baseRect.bottom - katexRect.top) / Math.max(1, katexRect.height)));
 
       const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w * dpr)}" height="${Math.round(h * dpr)}" viewBox="0 0 ${w} ${h}">
         <style>${katexCss}</style>
         <foreignObject x="0" y="0" width="${w}" height="${h}" style="overflow:visible;">
-          <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Inter,-apple-system,sans-serif;font-size:13.5px;color:#0f172a;line-height:1.4;padding:${padY}px ${padX}px;overflow:visible;${displayMode ? "text-align:center;width:100%;" : "display:inline-block;"}">${html}</div>
+          <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Inter,-apple-system,sans-serif;font-size:13.5px;color:#0f172a;line-height:1.45;padding:${padY}px ${padX}px;overflow:visible;${displayMode ? "text-align:center;width:100%;" : "display:inline-block;"}">${html}</div>
         </foreignObject>
       </svg>`;
 
@@ -5530,11 +5530,31 @@
       const items = [];
       const paragraphs = text.split(/\r?\n/);
 
-      for (const rawPara of paragraphs) {
+      for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
+        const rawPara = paragraphs[pIdx];
         const trimmed = rawPara.trim();
         if (!trimmed) {
           items.push({ type: "spacer", h: 8 });
           continue;
+        }
+
+        // Group contiguous Markdown table rows so tables render with borders & cells instead of raw '|' pipes
+        if (/^\|.*\|$/.test(trimmed)) {
+          const tableLines = [];
+          while (pIdx < paragraphs.length && /^\|.*\|$/.test(paragraphs[pIdx].trim())) {
+            tableLines.push(paragraphs[pIdx].trim());
+            pIdx++;
+          }
+          pIdx--;
+
+          const tableHtml = window.marked ? marked.parse(tableLines.join("\n")) : "";
+          const tableRaster = await rasterizeHtmlFragmentToImage(tableHtml, maxWidth, katexCss);
+          if (tableRaster) {
+            const drawW = Math.min(maxWidth, tableRaster.w);
+            const drawH = Math.round(tableRaster.h * (drawW / tableRaster.w));
+            items.push({ type: "mathBlock", img: tableRaster.img, w: drawW, h: drawH + 14 });
+            continue;
+          }
         }
 
         const blockMatch = trimmed.match(/^@@MATH_BLOCK_(\d+)@@$/);
@@ -5544,75 +5564,112 @@
           if (raster) {
             const drawW = Math.min(maxWidth, raster.w);
             const drawH = Math.round(raster.h * (drawW / raster.w));
-            items.push({ type: "mathBlock", img: raster.img, w: drawW, h: drawH + 8 });
+            items.push({ type: "mathBlock", img: raster.img, w: drawW, h: drawH + 14 });
           } else {
-            items.push({ type: "line", segments: [{ kind: "text", text: mathTokens[mIdx]?.tex || "" }], h: 20 });
+            items.push({ type: "line", segments: [{ kind: "text", text: mathTokens[mIdx]?.tex || "" }], h: 22 });
           }
-          continue;
-        }
+        } else {
+          const cleanPara = rawPara
+            .replace(/\*\*([^*]+)\*\*/g, "$1")
+            .replace(/\*([^*]+)\*/g, "$1")
+            .replace(/`([^`]+)`/g, "$1");
 
-        const cleanPara = rawPara
-          .replace(/\*\*([^*]+)\*\*/g, "$1")
-          .replace(/\*([^*]+)\*/g, "$1")
-          .replace(/`([^`]+)`/g, "$1");
+          const parts = cleanPara.split(/(@@MATH_INLINE_\d+@@)/g).filter(Boolean);
+          let curSegments = [];
+          let curX = 0;
+          let curLineH = 22;
 
-        const parts = cleanPara.split(/(@@MATH_INLINE_\d+@@)/g).filter(Boolean);
-        let curSegments = [];
-        let curX = 0;
-        let curLineH = 21;
-
-        const flushLine = () => {
-          if (curSegments.length > 0) {
-            items.push({ type: "line", segments: curSegments, h: curLineH });
-            curSegments = [];
-            curX = 0;
-            curLineH = 21;
-          }
-        };
-
-        for (const part of parts) {
-          const inlineMatch = part.match(/^@@MATH_INLINE_(\d+)@@$/);
-          if (inlineMatch) {
-            const mIdx = Number(inlineMatch[1]);
-            const raster = renderedMath.get(mIdx);
-            if (raster) {
-              const drawW = Math.min(maxWidth, raster.w);
-              const drawH = Math.round(raster.h * (drawW / raster.w));
-              if (curX > 0 && curX + drawW > maxWidth) flushLine();
-              curSegments.push({
-                kind: "math",
-                img: raster.img,
-                w: drawW,
-                h: drawH,
-                baselineRatio: raster.baselineRatio || 0.72
-              });
-              curX += drawW + 1;
-              curLineH = Math.max(curLineH, drawH + 4);
-            } else {
-              const fallbackTxt = mathTokens[mIdx]?.tex || "";
-              const tw = ctx.measureText(fallbackTxt).width;
-              if (curX > 0 && curX + tw > maxWidth) flushLine();
-              curSegments.push({ kind: "text", text: fallbackTxt });
-              curX += tw;
+          const flushLine = () => {
+            if (curSegments.length > 0) {
+              items.push({ type: "line", segments: curSegments, h: curLineH });
+              curSegments = [];
+              curX = 0;
+              curLineH = 22;
             }
-          } else {
-            const words = part.split(/(\s+)/);
-            for (const token of words) {
-              if (!token) continue;
-              if (/^\s+$/.test(token) && curX === 0) continue;
-              const tw = ctx.measureText(token).width;
-              if (curX > 0 && curX + tw > maxWidth && !/^\s+$/.test(token)) {
-                flushLine();
+          };
+
+          for (const part of parts) {
+            const inlineMatch = part.match(/^@@MATH_INLINE_(\d+)@@$/);
+            if (inlineMatch) {
+              const mIdx = Number(inlineMatch[1]);
+              const raster = renderedMath.get(mIdx);
+              if (raster) {
+                const drawW = Math.min(maxWidth, raster.w);
+                const drawH = Math.round(raster.h * (drawW / raster.w));
+                if (curX > 0 && curX + drawW > maxWidth) flushLine();
+                curSegments.push({
+                  kind: "math",
+                  img: raster.img,
+                  w: drawW,
+                  h: drawH
+                });
+                curX += drawW + 2;
+                curLineH = Math.max(curLineH, drawH + 6);
+              } else {
+                const fallbackTxt = mathTokens[mIdx]?.tex || "";
+                const tw = ctx.measureText(fallbackTxt).width;
+                if (curX > 0 && curX + tw > maxWidth) flushLine();
+                curSegments.push({ kind: "text", text: fallbackTxt });
+                curX += tw;
               }
-              curSegments.push({ kind: "text", text: token });
-              curX += tw;
+            } else {
+              const words = part.split(/(\s+)/);
+              for (const token of words) {
+                if (!token) continue;
+                if (/^\s+$/.test(token) && curX === 0) continue;
+                const tw = ctx.measureText(token).width;
+                if (curX > 0 && curX + tw > maxWidth && !/^\s+$/.test(token)) {
+                  flushLine();
+                }
+                curSegments.push({ kind: "text", text: token });
+                curX += tw;
+              }
             }
           }
+          flushLine();
         }
-        flushLine();
       }
 
       return items;
+    }
+
+    async function rasterizeHtmlFragmentToImage(fragmentHtml, maxWidth, katexCss) {
+      if (!fragmentHtml) return null;
+      const probe = document.createElement("div");
+      probe.style.cssText = `position:fixed;left:-9999px;top:0;visibility:hidden;font-family:Inter,-apple-system,sans-serif;font-size:12px;color:#0f172a;display:block;width:${maxWidth}px;padding:6px 8px;overflow:visible;`;
+      probe.innerHTML = `<style>table{width:100%;border-collapse:collapse;font-size:11.5px;}th,td{border:1px solid #cbd5e1;padding:5px 7px;text-align:left;}th{background:#f8fafc;font-weight:700;}</style>${fragmentHtml}`;
+      document.body.appendChild(probe);
+      if (window.renderMathInElement) {
+        try {
+          renderMathInElement(probe, {
+            delimiters: [
+              { left: "$$", right: "$$", display: true },
+              { left: "$", right: "$", display: false }
+            ],
+            throwOnError: false
+          });
+        } catch (e) {}
+      }
+      const rect = probe.getBoundingClientRect();
+      document.body.removeChild(probe);
+
+      const dpr = 2.0;
+      const w = Math.max(40, Math.ceil(rect.width) + 8);
+      const h = Math.max(24, Math.ceil(rect.height) + 8);
+      const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w * dpr)}" height="${Math.round(h * dpr)}" viewBox="0 0 ${w} ${h}">
+        <style>${katexCss}table{width:100%;border-collapse:collapse;font-size:11.5px;font-family:Inter,-apple-system,sans-serif;}th,td{border:1px solid #cbd5e1;padding:5px 7px;text-align:left;color:#0f172a;}th{background:#f8fafc;font-weight:700;}</style>
+        <foreignObject x="0" y="0" width="${w}" height="${h}" style="overflow:visible;">
+          <div xmlns="http://www.w3.org/1999/xhtml" style="width:${maxWidth}px;padding:4px;overflow:visible;">${fragmentHtml}</div>
+        </foreignObject>
+      </svg>`;
+
+      const dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgMarkup);
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ img, w, h });
+        img.onerror = () => resolve(null);
+        img.src = dataUrl;
+      });
     }
 
     async function captureExpandedAndTidiedCanvas() {
@@ -5726,9 +5783,9 @@
       const totalW = Math.ceil(maxX - minX + pad * 2);
       const totalH = Math.ceil(maxY - minY + pad * 2);
 
-      const maxDim = Math.max(totalW, totalH);
+      // Keep tall/wide diagrams crisp and legible while capping total pixel area safely
       const area = Math.max(1, totalW * totalH);
-      const scale = Math.min(2.0, Math.max(1.0, Math.min(8192 / maxDim, Math.sqrt(24000000 / area))));
+      const scale = Math.min(1.5, Math.max(0.65, Math.sqrt(36000000 / area)));
 
       const outCanvas = document.createElement("canvas");
       outCanvas.width = Math.round(totalW * scale);
@@ -5886,7 +5943,7 @@
             cursorY += item.h;
           } else if (item.type === "mathBlock") {
             const drawX = cx + Math.max(16, (w - item.w) / 2);
-            ctx.drawImage(item.img, drawX, cursorY + 2, item.w, item.h - 8);
+            ctx.drawImage(item.img, drawX, cursorY + 4, item.w, item.h - 10);
             cursorY += item.h;
           } else if (item.type === "line") {
             let curX = cx + 16;
@@ -5894,19 +5951,19 @@
               (acc, s) => Math.max(acc, s.kind === "math" ? s.h : 15),
               15
             );
-            const baselineY = cursorY + Math.max(item.h * 0.72, maxSegH * 0.75);
+            const baselineY = cursorY + Math.max(item.h * 0.72, maxSegH * 0.72);
             item.segments.forEach((seg) => {
               if (seg.kind === "text") {
                 ctx.fillText(seg.text, curX, baselineY);
                 curX += ctx.measureText(seg.text).width;
               } else if (seg.kind === "math") {
-                // Align the formula's baseline directly with the surrounding text baseline
-                const imgY = baselineY - seg.h * (seg.baselineRatio || 0.72);
+                // Keep inline math vertically centered/aligned with text without upward drift or bottom clipping
+                const imgY = cursorY + Math.max(0, (item.h - seg.h) / 2);
                 ctx.drawImage(seg.img, curX, imgY, seg.w, seg.h);
-                curX += seg.w + 1;
+                curX += seg.w + 2;
               }
             });
-            cursorY += Math.max(item.h, maxSegH + 6);
+            cursorY += Math.max(item.h, maxSegH + 8);
           }
         });
         ctx.restore();

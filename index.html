@@ -23,6 +23,10 @@
   <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 
+  <!-- html-to-image & jsPDF for High-Res PNG & 1-Page Custom-Sized PDF Export -->
+  <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" crossorigin="anonymous"></script>
+
   <style>
     :root {
       --bg-canvas: #f8fafc;
@@ -1177,6 +1181,16 @@
     }
     #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+    .export-capturing .node-card {
+      transition: none !important;
+      box-shadow: 0 6px 18px -4px rgba(15, 23, 42, 0.12) !important;
+    }
+    .export-capturing .node-actions,
+    .export-capturing .node-footer,
+    .export-capturing .node-resize-handle {
+      display: none !important;
+    }
+
     @media print {
       .top-chrome, .bottom-hint, .bottom-right-controls, .modal-backdrop, #toast, .node-resize-handle, #pan-shield { display: none !important; }
       body, #viewport { overflow: visible !important; background: #ffffff !important; }
@@ -1429,6 +1443,27 @@
       </div>
       <div class="modal-body">
         <div class="menu-list">
+          <button class="menu-item" onclick="exportHighResImage()">
+            <div>
+              <div class="menu-item-title">High-Res Full Map Picture (.png)</div>
+              <div class="menu-item-sub">Expands all blocks, tidies layout &amp; exports a sharp 2.5× PNG picture</div>
+            </div>
+            <span>🖼️</span>
+          </button>
+          <button class="menu-item" onclick="exportSinglePagePDF()">
+            <div>
+              <div class="menu-item-title">1-Page Expanded &amp; Tidied PDF (.pdf)</div>
+              <div class="menu-item-sub">Expands every block, aligns arrows &amp; fits entire map on one crisp page</div>
+            </div>
+            <span>📑</span>
+          </button>
+          <button class="menu-item" onclick="exportVectorSVG()">
+            <div>
+              <div class="menu-item-title">Vector Diagram — Expanded &amp; Tidied (.svg)</div>
+              <div class="menu-item-sub">Scalable vector graphic with all blocks expanded &amp; clash-free edges</div>
+            </div>
+            <span>📐</span>
+          </button>
           <button class="menu-item" onclick="exportJSON()">
             <div>
               <div class="menu-item-title">RectMap Full Vault Backup (.json)</div>
@@ -1464,17 +1499,10 @@
             </div>
             <span>🌐</span>
           </button>
-          <button class="menu-item" onclick="exportVectorSVG()">
-            <div>
-              <div class="menu-item-title">Vector Diagram (.svg)</div>
-              <div class="menu-item-sub">Scalable vector graphic of cards &amp; connections</div>
-            </div>
-            <span>📐</span>
-          </button>
           <button class="menu-item" onclick="printToPDF()">
             <div>
-              <div class="menu-item-title">Print / Save as PDF</div>
-              <div class="menu-item-sub">Clean expanded research sheet via system print dialog</div>
+              <div class="menu-item-title">System Print Dialog</div>
+              <div class="menu-item-sub">Standard browser print / multi-page PDF fallback</div>
             </div>
             <span>🖨️</span>
           </button>
@@ -3546,11 +3574,11 @@
         applyCamera();
       }
     }
-
-    async function applyAutoLayout(mode) {
-      closeModal("modal-tidy");
+    async function applyAutoLayout(mode, options = {}) {
+      const { silent = false, skipSave = false, skipFit = false } = options;
+      if (!silent) closeModal("modal-tidy");
       if (!currentMap || currentMap.nodes.length === 0) return;
-      pushHistory();
+      if (!skipSave) pushHistory();
 
       const dims = new Map();
       currentMap.nodes.forEach((n) => {
@@ -3750,10 +3778,10 @@
         });
       }
 
-      await saveMapToDB(currentMap);
+      if (!skipSave) await saveMapToDB(currentMap);
       renderAll();
-      fitView();
-      showToast(`Applied clash-free ${mode} layout`);
+      if (!skipFit) fitView();
+      if (!silent) showToast(`Applied clash-free ${mode} layout`);
     }
 
     function adjustZoom(delta) {
@@ -5193,9 +5221,9 @@
           width: 340,
           height: null,
           collapsed: nodes.length > 0,
-          content: note || `Imported outline node: **${title}**`,
+          content: note,
           attachments: [],
-          pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+          pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
           annotations: []
         });
         if (parentId) {
@@ -5210,10 +5238,11 @@
         Array.from(el.children).forEach((child) => walkOpml(child, depth + 1, id));
       }
 
-      function walkMm(el, depth, parentId) {
+      function walkFreeMind(el, depth, parentId) {
         if (!el || el.tagName.toLowerCase() !== "node") return;
         const title = el.getAttribute("TEXT") || el.getAttribute("text") || `Node ${nodes.length + 1}`;
         const id = "n-" + Date.now().toString(36) + "-" + nodes.length;
+        const richNote = el.querySelector(":scope > richcontent[TYPE='NOTE']")?.textContent?.trim() || "";
         nodes.push({
           id,
           title,
@@ -5223,9 +5252,9 @@
           width: 340,
           height: null,
           collapsed: nodes.length > 0,
-          content: `Imported mind-map node: **${title}**`,
+          content: richNote,
           attachments: [],
-          pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal" },
+          pdfState: { activeIdx: 0, page: 1, zoom: 1.0, filter: "normal", searchQuery: "", pinMode: false },
           annotations: []
         });
         if (parentId) {
@@ -5237,72 +5266,82 @@
             color: "#64748b"
           });
         }
-        Array.from(el.children).forEach((child) => walkMm(child, depth + 1, id));
+        Array.from(el.children)
+          .filter((c) => c.tagName.toLowerCase() === "node")
+          .forEach((child) => walkFreeMind(child, depth + 1, id));
       }
 
-      if (opmlRoot) Array.from(opmlRoot.children).forEach((c) => walkOpml(c, 0, null));
-      else if (mmRoot) walkMm(mmRoot, 0, null);
+      if (opmlRoot) {
+        Array.from(opmlRoot.children).forEach((el) => walkOpml(el, 0, null));
+      } else if (mmRoot) {
+        walkFreeMind(mmRoot, 0, null);
+      }
 
-      if (nodes.length === 0) throw new Error("Could not find OPML or FreeMind nodes in XML");
+      if (nodes.length === 0) {
+        throw new Error("Could not parse OPML/MM nodes from XML file");
+      }
 
       return {
         id: "map-" + Date.now().toString(36),
         accountKey: getCurrentAccountKey(),
-        title: nodes[0].title || fallbackTitle || "Imported Mind Map",
+        title: nodes[0]?.title || fallbackTitle || "Imported Mind Map",
         updatedAt: Date.now(),
         nodes,
         edges
       };
     }
 
-    async function applyImportedMapStructure(importedMap, mode) {
+    async function applyImportedMapStructure(importedMap, mode = "new") {
+      if (!importedMap || !Array.isArray(importedMap.nodes) || importedMap.nodes.length === 0) {
+        throw new Error("No valid blocks found to import");
+      }
+
       if (mode === "attach" && currentMap) {
         pushHistory();
-        const anchor = currentMap.nodes.find((n) => n.id === selectedNodeId) || currentMap.nodes[0];
-        const offsetX = anchor ? anchor.x + (anchor.width || 340) + 80 : 120;
-        const offsetY = anchor ? anchor.y + 180 : 160;
+        const anchorNode = currentMap.nodes.find((n) => n.id === selectedNodeId) || currentMap.nodes[0];
         const minX = Math.min(...importedMap.nodes.map((n) => n.x));
         const minY = Math.min(...importedMap.nodes.map((n) => n.y));
+        const offsetX = (anchorNode ? anchorNode.x + (anchorNode.width || 340) + 90 : 120) - minX;
+        const offsetY = (anchorNode ? anchorNode.y : 140) - minY;
 
         importedMap.nodes.forEach((n) => {
-          n.x = Math.round(n.x - minX + offsetX);
-          n.y = Math.round(n.y - minY + offsetY);
+          n.x = Math.round(n.x + offsetX);
+          n.y = Math.round(n.y + offsetY);
           currentMap.nodes.push(n);
         });
         importedMap.edges.forEach((e) => currentMap.edges.push(e));
 
-        if (anchor && importedMap.nodes[0]) {
+        const importedTargets = new Set(importedMap.edges.filter((e) => e.type === "tree").map((e) => e.target));
+        const importedRoot = importedMap.nodes.find((n) => !importedTargets.has(n.id)) || importedMap.nodes[0];
+        if (anchorNode && importedRoot) {
           currentMap.edges.push({
-            id: "e-" + Date.now().toString(36),
-            source: anchor.id,
-            target: importedMap.nodes[0].id,
+            id: "e-" + Date.now().toString(36) + "-link",
+            source: anchorNode.id,
+            target: importedRoot.id,
             type: "tree",
             color: "#64748b"
           });
         }
-        selectedNodeId = importedMap.nodes[0]?.id || selectedNodeId;
+
+        selectedNodeId = importedRoot?.id || selectedNodeId;
         await saveMapToDB(currentMap);
         renderAll();
         fitView();
-        showToast(`Attached "${importedMap.title}" (${importedMap.nodes.length} blocks)`);
+        showToast(`Merged ${importedMap.nodes.length} block(s) into "${currentMap.title}"`);
       } else {
-        await saveMapToDB(importedMap, false);
+        importedMap.accountKey = getCurrentAccountKey();
+        await saveMapToDB(importedMap);
         await switchMap(importedMap.id);
-        if (importedMap.nodes.length > 1) {
-          await applyAutoLayout("horizontal");
-        }
-        showToast(`Opened "${importedMap.title}" in Vault`);
-        if (getActiveAccount()) {
-          await uploadSingleMapAndManifest(importedMap);
-        }
+        await applyAutoLayout("horizontal", { silent: true });
+        showToast(`Imported "${importedMap.title}" (${importedMap.nodes.length} blocks)`);
       }
     }
 
     /* =========================================================================
-       11. ROUND-TRIP EXPORT ENGINE
+       11. ROUND-TRIP EXPORT ENGINE (PNG, 1-PAGE PDF, SVG, JSON, MD, OPML, TXT, HTML)
        ========================================================================= */
-    function triggerDownload(filename, content, mime) {
-      const blob = new Blob([content], { type: mime });
+    function triggerDownload(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -5310,15 +5349,17 @@
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    async function buildPortableMapCopyWithPdfs() {
+    async function exportJSON() {
+      closeModal("modal-export");
       const accountKey = getCurrentAccountKey();
-      const copy = JSON.parse(JSON.stringify(currentMap));
-      for (const node of copy.nodes || []) {
-        for (const att of node.attachments || []) {
-          if (att.pdfId) {
+      const exportPayload = JSON.parse(JSON.stringify(currentMap));
+
+      for (const n of exportPayload.nodes || []) {
+        for (const att of n.attachments || []) {
+          if (att.pdfId && !att.dataUrl) {
             const rec = await getPdfBinaryFromDB(att.pdfId, accountKey);
             if (rec?.buffer) {
               const bytes = new Uint8Array(rec.buffer);
@@ -5329,75 +5370,99 @@
           }
         }
       }
-      return copy;
-    }
 
-    async function exportJSON() {
-      closeModal("modal-export");
-      const portable = await buildPortableMapCopyWithPdfs();
       triggerDownload(
         `${currentMap.title.replace(/\s+/g, "_")}.json`,
-        JSON.stringify(portable, null, 2),
+        JSON.stringify(exportPayload, null, 2),
         "application/json"
       );
-      showToast("Exported Round-Trip JSON Backup");
+      showToast("Exported lossless JSON backup");
     }
 
     function exportMarkdown() {
       closeModal("modal-export");
+      const targets = new Set(currentMap.edges.filter((e) => e.type === "tree").map((e) => e.target));
+      const roots = currentMap.nodes.filter((n) => !targets.has(n.id));
       const visited = new Set();
       const lines = [];
 
-      function walkMd(node, depth) {
+      function walkMd(node, level) {
         if (!node || visited.has(node.id)) return;
         visited.add(node.id);
-        const hashes = "#".repeat(Math.min(6, depth + 1));
-        lines.push(`${hashes} ${node.title}\n\n${node.content}\n`);
+        const hashes = "#".repeat(Math.min(6, Math.max(1, level)));
+        lines.push(`${hashes} ${node.title}\n`);
+        if (node.content && node.content.trim()) {
+          lines.push(`${node.content.trim()}\n`);
+        }
         currentMap.edges
           .filter((e) => e.type === "tree" && e.source === node.id)
           .forEach((e) => {
             const child = currentMap.nodes.find((n) => n.id === e.target);
-            if (child) walkMd(child, depth + 1);
+            if (child) walkMd(child, level + 1);
           });
       }
 
-      currentMap.nodes.forEach((n) => walkMd(n, 0));
+      (roots.length ? roots : currentMap.nodes).forEach((r) => walkMd(r, 1));
+      currentMap.nodes.forEach((n) => {
+        if (!visited.has(n.id)) walkMd(n, 1);
+      });
+
       triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.md`, lines.join("\n"), "text/markdown");
-      showToast("Exported Structured Markdown (.md)");
+      showToast("Exported structured Markdown (.md)");
     }
 
     function exportOPML() {
       closeModal("modal-export");
+      const targets = new Set(currentMap.edges.filter((e) => e.type === "tree").map((e) => e.target));
+      const roots = currentMap.nodes.filter((n) => !targets.has(n.id));
       const visited = new Set();
 
-      function buildOutlineXml(node) {
+      function buildOutlineXml(node, indent) {
         if (!node || visited.has(node.id)) return "";
         visited.add(node.id);
+        const pad = "  ".repeat(indent);
         const kids = currentMap.edges
           .filter((e) => e.type === "tree" && e.source === node.id)
           .map((e) => currentMap.nodes.find((n) => n.id === e.target))
           .filter(Boolean);
-        const childrenXml = kids.map((k) => buildOutlineXml(k)).join("");
-        return `<outline text="${escapeXmlAttr(node.title)}" _note="${escapeXmlAttr(node.content)}">${childrenXml}</outline>`;
+
+        const attrs = `text="${escapeXmlAttr(node.title)}" _note="${escapeXmlAttr(node.content || "")}"`;
+        if (kids.length === 0) {
+          return `${pad}<outline ${attrs} />\n`;
+        }
+        const childrenXml = kids.map((k) => buildOutlineXml(k, indent + 1)).join("");
+        return `${pad}<outline ${attrs}>\n${childrenXml}${pad}</outline>\n`;
       }
 
-      const bodyXml = currentMap.nodes.map((n) => buildOutlineXml(n)).join("");
-      const opml = `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0"><head><title>${escapeXmlAttr(currentMap.title)}</title></head><body>${bodyXml}</body></opml>`;
+      let bodyXml = (roots.length ? roots : currentMap.nodes).map((r) => buildOutlineXml(r, 2)).join("");
+      currentMap.nodes.forEach((n) => {
+        if (!visited.has(n.id)) bodyXml += buildOutlineXml(n, 2);
+      });
+
+      const opml =
+        `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<opml version="2.0">\n` +
+        `  <head><title>${escapeXmlText(currentMap.title)}</title></head>\n` +
+        `  <body>\n${bodyXml}  </body>\n` +
+        `</opml>`;
+
       triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.opml`, opml, "text/xml");
-      showToast("Exported Mind Map OPML (.opml)");
+      showToast("Exported OPML mind map (.opml)");
     }
 
     function exportPlainText() {
       closeModal("modal-export");
+      const targets = new Set(currentMap.edges.filter((e) => e.type === "tree").map((e) => e.target));
+      const roots = currentMap.nodes.filter((n) => !targets.has(n.id));
       const visited = new Set();
-      const lines = [];
+      const out = [];
 
       function walkTxt(node, depth) {
         if (!node || visited.has(node.id)) return;
         visited.add(node.id);
         const indent = "  ".repeat(depth);
-        const firstLine = (node.content || "").split("\n")[0] || "";
-        lines.push(`${indent}- **${node.title}**: ${firstLine}`);
+        const firstLine = (node.content || "").split("\n")[0]?.trim() || "";
+        out.push(`${indent}- **${node.title}**: ${firstLine}`);
         currentMap.edges
           .filter((e) => e.type === "tree" && e.source === node.id)
           .forEach((e) => {
@@ -5406,69 +5471,327 @@
           });
       }
 
-      currentMap.nodes.forEach((n) => walkTxt(n, 0));
-      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.txt`, lines.join("\n"), "text/plain");
-      showToast("Exported Indented Text Outline (.txt)");
+      (roots.length ? roots : currentMap.nodes).forEach((r) => walkTxt(r, 0));
+      currentMap.nodes.forEach((n) => {
+        if (!visited.has(n.id)) walkTxt(n, 0);
+      });
+
+      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.txt`, out.join("\n"), "text/plain");
+      showToast("Exported indented plain text (.txt)");
     }
 
-    async function exportStandaloneHTML() {
+    function exportStandaloneHTML() {
       closeModal("modal-export");
-      const portable = await buildPortableMapCopyWithPdfs();
+      const safeJson = JSON.stringify(currentMap).replace(/<\/script>/gi, "<\\/script>");
       const sections = currentMap.nodes
         .map(
           (n) => `
-          <section style="background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:18px;margin-bottom:16px;">
-            <h2 style="margin-top:0;color:#0f172a;">${escapeHtml(n.title)}</h2>
-            <div>${renderMarkdownAndMath(n.content)}</div>
+          <section style="background:#fff;border:1px solid #cbd5e1;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 2px 8px rgba(15,23,42,0.05);">
+            <h2 style="margin-top:0;color:#0f172a;font-size:17px;">${escapeHtml(n.title)}</h2>
+            <div style="color:#1e293b;line-height:1.6;">${renderMarkdownAndMath(n.content)}</div>
           </section>`
         )
         .join("\n");
 
-      const embeddedState = JSON.stringify(portable).replace(/<\/script>/gi, "<\\/script>");
-      const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(currentMap.title)}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"></head><body style="font-family:system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 16px;background:#f8fafc;"><h1>${escapeHtml(currentMap.title)}</h1>${sections}<script type="application/json" id="rectmap-state">${embeddedState}<\/script></body></html>`;
+      const doc =
+        `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n` +
+        `<title>${escapeHtml(currentMap.title)}</title>\n` +
+        `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">\n` +
+        `</head>\n<body style="font-family:system-ui,sans-serif;max-width:860px;margin:28px auto;padding:0 16px;background:#f8fafc;">\n` +
+        `<h1 style="color:#0f172a;">${escapeHtml(currentMap.title)}</h1>\n${sections}\n` +
+        `<script id="rectmap-state" type="application/json">${safeJson}<\/script>\n</body>\n</html>`;
+
       triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.html`, doc, "text/html");
-      showToast("Exported Round-Trip HTML Snapshot");
+      showToast("Exported round-trip HTML snapshot");
     }
 
-    function exportVectorSVG() {
-      closeModal("modal-export");
+    function escapeXmlText(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    }
+
+    function wrapSvgLines(text, maxChars = 52) {
+      const clean = String(text || "")
+        .replace(/\$\$/g, "")
+        .replace(/\$/g, "")
+        .replace(/!\[([^\]]*)\]\([^)]+\)/g, "[Image: $1]")
+        .replace(/[#*`>_]/g, "");
+      const rawLines = clean.split(/\r?\n/);
+      const out = [];
+      rawLines.forEach((line) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        if (trimmed.length <= maxChars) {
+          out.push(trimmed);
+          return;
+        }
+        const words = trimmed.split(/\s+/);
+        let cur = "";
+        words.forEach((w) => {
+          if ((cur + " " + w).trim().length > maxChars) {
+            if (cur) out.push(cur);
+            cur = w;
+          } else {
+            cur = cur ? cur + " " + w : w;
+          }
+        });
+        if (cur) out.push(cur);
+      });
+      return out.length > 0 ? out : ["(Empty block)"];
+    }
+
+    async function runWithExpandedTidiedSnapshot(callback) {
+      const snapshot = {
+        nodes: currentMap.nodes.map((n) => ({
+          id: n.id,
+          x: n.x,
+          y: n.y,
+          width: n.width,
+          height: n.height,
+          collapsed: Boolean(n.collapsed)
+        })),
+        cam: { ...cam },
+        selectedNodeId
+      };
+
+      try {
+        selectedNodeId = null;
+        currentMap.nodes.forEach((n) => {
+          n.collapsed = false;
+          if (!n.width || n.width < 360) n.width = 400;
+          if (getNodePdfAttachments(n).length === 0) {
+            n.height = null;
+          }
+        });
+
+        document.body.classList.add("export-capturing");
+        renderAll();
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 80)));
+
+        await applyAutoLayout("horizontal", { silent: true, skipSave: true, skipFit: true });
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 90)));
+
+        return await callback();
+      } finally {
+        document.body.classList.remove("export-capturing");
+        snapshot.nodes.forEach((saved) => {
+          const target = currentMap.nodes.find((n) => n.id === saved.id);
+          if (target) {
+            target.x = saved.x;
+            target.y = saved.y;
+            target.width = saved.width;
+            target.height = saved.height;
+            target.collapsed = saved.collapsed;
+          }
+        });
+        selectedNodeId = snapshot.selectedNodeId;
+        cam = snapshot.cam;
+        renderAll();
+      }
+    }
+
+    async function captureFullMapPngDataUrl() {
+      const padding = 64;
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      currentMap.nodes.forEach((n) => {
-        minX = Math.min(minX, n.x - 30);
-        minY = Math.min(minY, n.y - 30);
-        maxX = Math.max(maxX, n.x + (n.width || 340) + 40);
-        maxY = Math.max(maxY, n.y + (n.height || 220));
-      });
-      const w = Math.max(600, maxX - minX);
-      const h = Math.max(400, maxY - minY);
-
-      let svgParts = [
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${w} ${h}" width="${w}" height="${h}" style="font-family:sans-serif;background:#f8fafc;">`
-      ];
-
-      currentMap.edges.forEach((edge) => {
-        const s = currentMap.nodes.find((n) => n.id === edge.source);
-        const t = currentMap.nodes.find((n) => n.id === edge.target);
-        if (!s || !t) return;
-        const sx = s.x + (s.width || 340), sy = s.y + 70, tx = t.x, ty = t.y + 70;
-        svgParts.push(`<path d="M ${sx} ${sy} C ${sx + 70} ${sy}, ${tx - 70} ${ty}, ${tx} ${ty}" fill="none" stroke="${edge.color || "#64748b"}" stroke-width="2" ${edge.type === "cross" ? 'stroke-dasharray="6 5"' : ""}/>`);
-      });
 
       currentMap.nodes.forEach((n) => {
-        const nw = n.width || 340;
-        const nh = n.height || 150;
-        svgParts.push(`
-          <g transform="translate(${n.x},${n.y})">
-            <rect width="${nw}" height="${nh}" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
-            <text x="16" y="28" font-weight="bold" font-size="14" fill="#0f172a">${escapeHtml(n.title)}</text>
-            <text x="16" y="54" font-size="12" fill="#475569">${escapeHtml(n.content.slice(0, 75))}...</text>
-          </g>
-        `);
+        const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
+        const w = (el && el.offsetWidth) || n.width || 400;
+        const h = (el && el.offsetHeight) || n.height || 200;
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + w);
+        maxY = Math.max(maxY, n.y + h);
       });
 
-      svgParts.push(`</svg>`);
-      triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}.svg`, svgParts.join("\n"), "image/svg+xml");
-      showToast("Exported Vector SVG");
+      const totalW = Math.ceil(maxX - minX + padding * 2);
+      const totalH = Math.ceil(maxY - minY + padding * 2);
+      const world = document.getElementById("world");
+
+      const prevTransform = world.style.transform;
+      const prevW = world.style.width;
+      const prevH = world.style.height;
+
+      try {
+        world.style.transform = `translate(${padding - minX}px, ${padding - minY}px) scale(1)`;
+        world.style.width = `${totalW}px`;
+        world.style.height = `${totalH}px`;
+
+        const maxDim = Math.max(totalW, totalH);
+        const pixelRatio = maxDim > 7000 ? 1.5 : maxDim > 4200 ? 2.0 : 2.5;
+
+        const dataUrl = await window.htmlToImage.toPng(world, {
+          width: totalW,
+          height: totalH,
+          pixelRatio,
+          backgroundColor: "#f8fafc",
+          cacheBust: true,
+          style: {
+            backgroundImage: "radial-gradient(#cbd5e1 1.35px, transparent 1.35px)",
+            backgroundSize: "24px 24px",
+            backgroundPosition: "0px 0px"
+          }
+        });
+
+        return { dataUrl, totalW, totalH };
+      } finally {
+        world.style.transform = prevTransform;
+        world.style.width = prevW;
+        world.style.height = prevH;
+      }
+    }
+
+    async function exportHighResImage() {
+      closeModal("modal-export");
+      if (!window.htmlToImage) {
+        showToast("Image library still loading — try again in a moment");
+        return;
+      }
+      showToast("Expanding & tidying blocks for PNG picture...");
+      try {
+        await runWithExpandedTidiedSnapshot(async () => {
+          const { dataUrl } = await captureFullMapPngDataUrl();
+          const a = document.createElement("a");
+          a.href = dataUrl;
+          a.download = `${currentMap.title.replace(/\s+/g, "_")}_Expanded.png`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        });
+        showToast("Exported expanded & tidied PNG picture!");
+      } catch (err) {
+        console.error("PNG export error:", err);
+        showToast("PNG export failed: " + err.message);
+      }
+    }
+
+    async function exportSinglePagePDF() {
+      closeModal("modal-export");
+      if (!window.htmlToImage || !window.jspdf) {
+        showToast("PDF library loading — falling back to system print");
+        window.print();
+        return;
+      }
+      showToast("Expanding & tidying blocks for 1-page PDF...");
+      try {
+        await runWithExpandedTidiedSnapshot(async () => {
+          const { dataUrl, totalW, totalH } = await captureFullMapPngDataUrl();
+          const { jsPDF } = window.jspdf;
+          const pxToMm = 0.264583;
+          const pdfW = Math.max(120, totalW * pxToMm);
+          const pdfH = Math.max(120, totalH * pxToMm);
+          const orientation = pdfW >= pdfH ? "landscape" : "portrait";
+
+          const pdf = new jsPDF({
+            orientation,
+            unit: "mm",
+            format: [pdfW, pdfH],
+            compress: true
+          });
+          pdf.addImage(dataUrl, "PNG", 0, 0, pdfW, pdfH, undefined, "FAST");
+          pdf.save(`${currentMap.title.replace(/\s+/g, "_")}_Expanded.pdf`);
+        });
+        showToast("Exported expanded & tidied 1-page PDF!");
+      } catch (err) {
+        console.error("PDF export error:", err);
+        showToast("PDF export failed: " + err.message);
+      }
+    }
+
+    async function exportVectorSVG() {
+      closeModal("modal-export");
+      showToast("Expanding & tidying blocks for Vector SVG...");
+
+      const colorPalette = {
+        blue:   { border: "#93c5fd", header: "#eff6ff", dot: "#2563eb" },
+        green:  { border: "#86efac", header: "#f0fdf4", dot: "#10b981" },
+        purple: { border: "#c4b5fd", header: "#f5f3ff", dot: "#8b5cf6" },
+        amber:  { border: "#fcd34d", header: "#fffbeb", dot: "#f59e0b" },
+        rose:   { border: "#fda4af", header: "#fff1f2", dot: "#f43f5e" },
+        slate:  { border: "#cbd5e1", header: "#f8fafc", dot: "#334155" }
+      };
+
+      await runWithExpandedTidiedSnapshot(async () => {
+        const metrics = new Map();
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
+        currentMap.nodes.forEach((n) => {
+          const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
+          const w = (el && el.offsetWidth) || n.width || 400;
+          const lines = wrapSvgLines(n.content, Math.max(38, Math.floor((w - 32) / 7.2)));
+          const h = Math.max((el && el.offsetHeight) || 140, 58 + lines.length * 18);
+          metrics.set(n.id, { x: n.x, y: n.y, w, h, lines });
+          minX = Math.min(minX, n.x - 40);
+          minY = Math.min(minY, n.y - 40);
+          maxX = Math.max(maxX, n.x + w + 40);
+          maxY = Math.max(maxY, n.y + h + 40);
+        });
+
+        const totalW = Math.max(640, Math.ceil(maxX - minX));
+        const totalH = Math.max(440, Math.ceil(maxY - minY));
+
+        const svgParts = [
+          `<?xml version="1.0" encoding="UTF-8"?>`,
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${totalW} ${totalH}" width="${totalW}" height="${totalH}" style="font-family:Inter,system-ui,sans-serif;background:#f8fafc;">`,
+          `<defs>`,
+          `  <pattern id="dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">`,
+          `    <circle cx="1.5" cy="1.5" r="1.3" fill="#cbd5e1" />`,
+          `  </pattern>`,
+          `  <marker id="svg-arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">`,
+          `    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b" />`,
+          `  </marker>`,
+          `  <marker id="svg-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">`,
+          `    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#3b82f6" />`,
+          `  </marker>`,
+          `</defs>`,
+          `<rect x="${minX}" y="${minY}" width="${totalW}" height="${totalH}" fill="#f8fafc" />`,
+          `<rect x="${minX}" y="${minY}" width="${totalW}" height="${totalH}" fill="url(#dot-grid)" />`
+        ];
+
+        const edgesLayer = document.getElementById("edges-layer");
+        if (edgesLayer) {
+          edgesLayer.querySelectorAll("path:not(.edge-hit)").forEach((p) => {
+            const d = p.getAttribute("d") || "";
+            const stroke = p.getAttribute("stroke") || "#64748b";
+            const sw = p.getAttribute("stroke-width") || "2";
+            const dash = p.getAttribute("stroke-dasharray");
+            const isCross = Boolean(dash);
+            svgParts.push(
+              `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" ${isCross ? `stroke-dasharray="${dash}" marker-end="url(#svg-arrow-blue)"` : `marker-end="url(#svg-arrow-slate)"`} />`
+            );
+          });
+        }
+
+        currentMap.nodes.forEach((n) => {
+          const m = metrics.get(n.id);
+          const pal = colorPalette[n.color] || colorPalette.blue;
+          svgParts.push(
+            `<g transform="translate(${m.x},${m.y})">`,
+            `  <rect width="${m.w}" height="${m.h}" rx="14" fill="#ffffff" stroke="${pal.border}" stroke-width="1.6" />`,
+            `  <path d="M 14 0 H ${m.w - 14} Q ${m.w} 0 ${m.w} 14 V 38 H 0 V 14 Q 0 0 14 0 Z" fill="${pal.header}" />`,
+            `  <line x1="0" y1="38" x2="${m.w}" y2="38" stroke="${pal.border}" stroke-width="1" />`,
+            `  <rect x="14" y="14" width="9" height="9" rx="2.5" fill="${pal.dot}" />`,
+            `  <text x="30" y="23" font-weight="700" font-size="13.5" fill="#0f172a">${escapeXmlText(n.title)}</text>`
+          );
+
+          m.lines.forEach((line, idx) => {
+            svgParts.push(
+              `  <text x="14" y="${58 + idx * 18}" font-size="12" fill="#1e293b">${escapeXmlText(line)}</text>`
+            );
+          });
+
+          svgParts.push(`</g>`);
+        });
+
+        svgParts.push(`</svg>`);
+        triggerDownload(`${currentMap.title.replace(/\s+/g, "_")}_Expanded.svg`, svgParts.join("\n"), "image/svg+xml");
+      });
+
+      showToast("Exported expanded & tidied Vector SVG!");
     }
 
     function printToPDF() {

@@ -5449,84 +5449,156 @@
       showToast("Exported Standalone HTML");
     }
 
-    function normalizeMathForCanvasText(raw) {
-      return String(raw || "")
-        .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => ` [ ${tex.trim()} ] `)
-        .replace(/\$([^\n$]+?)\$/g, (_, tex) => tex.trim())
-        .replace(/\\mathbb\{R\}/g, "ℝ")
-        .replace(/\\mathbb\{N\}/g, "ℕ")
-        .replace(/\\mathbb\{Z\}/g, "ℤ")
-        .replace(/\\mathbb\{C\}/g, "ℂ")
-        .replace(/\\in\b/g, "∈")
-        .replace(/\\subseteq\b/g, "⊆")
-        .replace(/\\subset\b/g, "⊂")
-        .replace(/\\forall\b/g, "∀")
-        .replace(/\\exists\b/g, "∃")
-        .replace(/\\nabla\b/g, "∇")
-        .replace(/\\partial\b/g, "∂")
-        .replace(/\\infty\b/g, "∞")
-        .replace(/\\to\b/g, "→")
-        .replace(/\\rightarrow\b/g, "→")
-        .replace(/\\implies\b/g, "⇒")
-        .replace(/\\iff\b/g, "⇔")
-        .replace(/\\le\b/g, "≤")
-        .replace(/\\ge\b/g, "≥")
-        .replace(/\\neq\b/g, "≠")
-        .replace(/\\approx\b/g, "≈")
-        .replace(/\\times\b/g, "×")
-        .replace(/\\cdot\b/g, "·")
-        .replace(/\\pm\b/g, "±")
-        .replace(/\\lambda\b/g, "λ")
-        .replace(/\\alpha\b/g, "α")
-        .replace(/\\beta\b/g, "β")
-        .replace(/\\gamma\b/g, "γ")
-        .replace(/\\epsilon\b/g, "ε")
-        .replace(/\\theta\b/g, "θ")
-        .replace(/\\pi\b/g, "π")
-        .replace(/\\sigma\b/g, "σ")
-        .replace(/\\omega\b/g, "ω")
-        .replace(/\\Delta\b/g, "Δ")
-        .replace(/\\Omega\b/g, "Ω")
-        .replace(/\\sum\b/g, "∑")
-        .replace(/\\int\b/g, "∫")
-        .replace(/\\sqrt\{([^}]+)\}/g, "√($1)")
-        .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "($1)/($2)")
-        .replace(/\\text\{([^}]+)\}/g, "$1")
-        .replace(/\\mathbf\{([^}]+)\}/g, "$1")
-        .replace(/\\mathcal\{([^}]+)\}/g, "$1")
-        .replace(/\*\*([^*]+)\*\*/g, "$1")
-        .replace(/\*([^*]+)\*/g, "$1")
-        .replace(/`([^`]+)`/g, "$1");
+    async function getInlineKatexCssText() {
+      if (window._cachedKatexCssText !== undefined) return window._cachedKatexCssText;
+      try {
+        const res = await fetch("https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css");
+        let css = await res.text();
+        css = css.replace(/url\((['"]?)fonts\//g, "url($1https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/fonts/");
+        window._cachedKatexCssText = css;
+      } catch (e) {
+        window._cachedKatexCssText = "";
+      }
+      return window._cachedKatexCssText;
     }
 
-    function wrapCanvasLines(ctx, text, maxWidth) {
-      const paragraphs = normalizeMathForCanvasText(text).split(/\r?\n/);
-      const lines = [];
-      for (const para of paragraphs) {
-        if (!para.trim()) {
-          lines.push("");
+    async function rasterizeKatexFormulaToImage(tex, displayMode, maxWidth, katexCss) {
+      if (!window.katex) return null;
+      const html = katex.renderToString(tex, { displayMode, throwOnError: false });
+
+      const probe = document.createElement("div");
+      probe.style.cssText = `position:fixed;left:-9999px;top:0;visibility:hidden;font-family:Inter,sans-serif;font-size:13px;color:#0f172a;display:${displayMode ? "block" : "inline-block"};max-width:${maxWidth}px;padding:2px 4px;`;
+      probe.innerHTML = html;
+      document.body.appendChild(probe);
+      const rect = probe.getBoundingClientRect();
+      document.body.removeChild(probe);
+
+      const w = Math.max(12, Math.ceil(rect.width) + 6);
+      const h = Math.max(16, Math.ceil(rect.height) + 6);
+
+      const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+        <style>${katexCss}</style>
+        <foreignObject x="0" y="0" width="${w}" height="${h}">
+          <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Inter,-apple-system,sans-serif;font-size:13px;color:#0f172a;line-height:1.4;padding:2px 3px;${displayMode ? "text-align:center;" : "display:inline-block;"}">${html}</div>
+        </foreignObject>
+      </svg>`;
+
+      const dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgMarkup);
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ img, w, h });
+        img.onerror = () => resolve(null);
+        img.src = dataUrl;
+      });
+    }
+
+    async function buildCardExportRenderItems(ctx, rawText, maxWidth, katexCss) {
+      const mathTokens = [];
+      let text = String(rawText || "")
+        .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
+          const idx = mathTokens.length;
+          mathTokens.push({ tex: tex.trim(), display: true });
+          return `\n@@MATH_BLOCK_${idx}@@\n`;
+        })
+        .replace(/\$([^\n$]+?)\$/g, (_, tex) => {
+          const idx = mathTokens.length;
+          mathTokens.push({ tex: tex.trim(), display: false });
+          return ` @@MATH_INLINE_${idx}@@ `;
+        });
+
+      const renderedMath = new Map();
+      for (let i = 0; i < mathTokens.length; i++) {
+        const item = mathTokens[i];
+        const raster = await rasterizeKatexFormulaToImage(item.tex, item.display, maxWidth, katexCss);
+        if (raster) renderedMath.set(i, raster);
+      }
+
+      const items = [];
+      const paragraphs = text.split(/\r?\n/);
+
+      for (const rawPara of paragraphs) {
+        const trimmed = rawPara.trim();
+        if (!trimmed) {
+          items.push({ type: "spacer", h: 8 });
           continue;
         }
-        const words = para.split(/\s+/);
-        let cur = "";
-        for (const word of words) {
-          const test = cur ? `${cur} ${word}` : word;
-          if (ctx.measureText(test).width <= maxWidth) {
-            cur = test;
+
+        const blockMatch = trimmed.match(/^@@MATH_BLOCK_(\d+)@@$/);
+        if (blockMatch) {
+          const mIdx = Number(blockMatch[1]);
+          const raster = renderedMath.get(mIdx);
+          if (raster) {
+            const drawW = Math.min(maxWidth, raster.w);
+            const drawH = Math.round(raster.h * (drawW / raster.w));
+            items.push({ type: "mathBlock", img: raster.img, w: drawW, h: drawH + 8 });
           } else {
-            if (cur) lines.push(cur);
-            cur = word;
+            items.push({ type: "line", segments: [{ kind: "text", text: mathTokens[mIdx]?.tex || "" }], h: 20 });
+          }
+          continue;
+        }
+
+        const cleanPara = rawPara
+          .replace(/\*\*([^*]+)\*\*/g, "$1")
+          .replace(/\*([^*]+)\*/g, "$1")
+          .replace(/`([^`]+)`/g, "$1");
+
+        const parts = cleanPara.split(/(@@MATH_INLINE_\d+@@)/g).filter(Boolean);
+        let curSegments = [];
+        let curX = 0;
+        let curLineH = 20;
+
+        const flushLine = () => {
+          if (curSegments.length > 0) {
+            items.push({ type: "line", segments: curSegments, h: curLineH });
+            curSegments = [];
+            curX = 0;
+            curLineH = 20;
+          }
+        };
+
+        for (const part of parts) {
+          const inlineMatch = part.match(/^@@MATH_INLINE_(\d+)@@$/);
+          if (inlineMatch) {
+            const mIdx = Number(inlineMatch[1]);
+            const raster = renderedMath.get(mIdx);
+            if (raster) {
+              const drawW = Math.min(maxWidth, raster.w);
+              const drawH = Math.round(raster.h * (drawW / raster.w));
+              if (curX > 0 && curX + drawW > maxWidth) flushLine();
+              curSegments.push({ kind: "math", img: raster.img, w: drawW, h: drawH });
+              curX += drawW + 2;
+              curLineH = Math.max(curLineH, drawH + 4);
+            } else {
+              const fallbackTxt = mathTokens[mIdx]?.tex || "";
+              const tw = ctx.measureText(fallbackTxt).width;
+              if (curX > 0 && curX + tw > maxWidth) flushLine();
+              curSegments.push({ kind: "text", text: fallbackTxt });
+              curX += tw;
+            }
+          } else {
+            const words = part.split(/(\s+)/);
+            for (const token of words) {
+              if (!token) continue;
+              if (/^\s+$/.test(token) && curX === 0) continue;
+              const tw = ctx.measureText(token).width;
+              if (curX > 0 && curX + tw > maxWidth && !/^\s+$/.test(token)) {
+                flushLine();
+              }
+              curSegments.push({ kind: "text", text: token });
+              curX += tw;
+            }
           }
         }
-        if (cur) lines.push(cur);
+        flushLine();
       }
-      return lines;
+
+      return items;
     }
 
     async function captureExpandedAndTidiedCanvas() {
       if (!currentMap || currentMap.nodes.length === 0) return null;
 
-      // Pure 2D Canvas Vector+Text Rasterizer — renders in <50ms with zero <foreignObject> browser hang
+      const katexCss = await getInlineKatexCssText();
       const measureCanvas = document.createElement("canvas");
       const mCtx = measureCanvas.getContext("2d");
       mCtx.font = "13px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
@@ -5534,26 +5606,31 @@
       const nodeById = new Map(currentMap.nodes.map((n) => [n.id, n]));
       const cardLayouts = new Map();
 
-      currentMap.nodes.forEach((n) => {
+      for (const n of currentMap.nodes) {
         const pdfList = getNodePdfAttachments(n);
-        const w = Math.max(340, n.width || (pdfList.length > 0 ? 480 : 360));
+        const w = Math.max(360, n.width || (pdfList.length > 0 ? 480 : 380));
         const padX = 16;
         const innerW = w - padX * 2;
-        const lines = wrapCanvasLines(mCtx, n.content || "", innerW);
+        const renderItems = await buildCardExportRenderItems(mCtx, n.content || "", innerW, katexCss);
         if (pdfList.length > 0) {
-          lines.push(`📄 Attached PDF: ${pdfList.map((p) => p.att.name).join(", ")}`);
+          renderItems.push({
+            type: "line",
+            segments: [{ kind: "text", text: `📄 Attached PDF: ${pdfList.map((p) => p.att.name).join(", ")}` }],
+            h: 22
+          });
         }
         const headerH = 40;
-        const bodyH = Math.max(48, lines.length * 19 + 22);
+        const contentH = renderItems.reduce((sum, it) => sum + it.h, 0);
+        const bodyH = Math.max(48, contentH + 24);
         cardLayouts.set(n.id, {
           node: n,
           w,
           h: headerH + bodyH,
           x: n.x,
           y: n.y,
-          lines
+          renderItems
         });
-      });
+      }
 
       // Overlap-free horizontal recursive subtree tidy layout
       const treeEdges = currentMap.edges.filter((e) => e.type !== "cross" && nodeById.has(e.source) && nodeById.has(e.target));
@@ -5629,7 +5706,6 @@
       const totalW = Math.ceil(maxX - minX + pad * 2);
       const totalH = Math.ceil(maxY - minY + pad * 2);
 
-      // Safe retina scale capped so canvas memory stays lightweight on both desktop & mobile
       const maxDim = Math.max(totalW, totalH);
       const area = Math.max(1, totalW * totalH);
       const scale = Math.min(2.0, Math.max(1.0, Math.min(8192 / maxDim, Math.sqrt(24000000 / area))));
@@ -5699,7 +5775,6 @@
         ctx.bezierCurveTo(c1x, c1y, c2x, c2y, tx, ty);
         ctx.stroke();
 
-        // Arrowhead
         ctx.setLineDash([]);
         ctx.beginPath();
         ctx.moveTo(tx, ty);
@@ -5728,7 +5803,7 @@
         ctx.restore();
       });
 
-      // 3. Render Expanded Rectangular Cards
+      // 3. Render Expanded Rectangular Cards with Real KaTeX Math
       const themeMap = {
         blue:   { border: "#93c5fd", header: "#eff6ff", dot: "#2563eb" },
         green:  { border: "#86efac", header: "#f0fdf4", dot: "#10b981" },
@@ -5738,13 +5813,12 @@
         slate:  { border: "#cbd5e1", header: "#f8fafc", dot: "#334155" }
       };
 
-      cardLayouts.forEach(({ node, w, h, x, y, lines }) => {
+      cardLayouts.forEach(({ node, w, h, x, y, renderItems }) => {
         const cx = x + ox;
         const cy = y + oy;
         const theme = themeMap[node.color] || themeMap.blue;
 
         ctx.save();
-        // Card Shadow & Body
         ctx.shadowColor = "rgba(15, 23, 42, 0.10)";
         ctx.shadowBlur = 14;
         ctx.shadowOffsetY = 5;
@@ -5758,7 +5832,6 @@
         ctx.lineWidth = 1.6;
         ctx.stroke();
 
-        // Header Fill (clipped to rounded card)
         ctx.save();
         ctx.clip();
         ctx.fillStyle = theme.header;
@@ -5771,7 +5844,6 @@
         ctx.stroke();
         ctx.restore();
 
-        // Accent Dot + Title
         ctx.fillStyle = theme.dot;
         ctx.beginPath();
         ctx.roundRect(cx + 14, cy + 16, 8, 8, 2);
@@ -5779,17 +5851,38 @@
 
         ctx.fillStyle = "#0f172a";
         ctx.font = "700 13.5px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
-        let titleStr = normalizeMathForCanvasText(node.title || "Block");
+        let titleStr = String(node.title || "Block").replace(/\$/g, "");
         while (titleStr.length > 4 && ctx.measureText(titleStr).width > w - 44) {
           titleStr = titleStr.slice(0, -2) + "…";
         }
         ctx.fillText(titleStr, cx + 29, cy + 25);
 
-        // Wrapped Body Lines
         ctx.fillStyle = "#1e293b";
         ctx.font = "13px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
-        lines.forEach((line, idx) => {
-          ctx.fillText(line, cx + 16, cy + 62 + idx * 19);
+        let cursorY = cy + 50;
+
+        renderItems.forEach((item) => {
+          if (item.type === "spacer") {
+            cursorY += item.h;
+          } else if (item.type === "mathBlock") {
+            const drawX = cx + Math.max(16, (w - item.w) / 2);
+            ctx.drawImage(item.img, drawX, cursorY + 2, item.w, item.h - 8);
+            cursorY += item.h;
+          } else if (item.type === "line") {
+            let curX = cx + 16;
+            const baselineY = cursorY + item.h * 0.72;
+            item.segments.forEach((seg) => {
+              if (seg.kind === "text") {
+                ctx.fillText(seg.text, curX, baselineY);
+                curX += ctx.measureText(seg.text).width;
+              } else if (seg.kind === "math") {
+                const imgY = cursorY + Math.max(0, (item.h - seg.h) / 2);
+                ctx.drawImage(seg.img, curX, imgY, seg.w, seg.h);
+                curX += seg.w + 2;
+              }
+            });
+            cursorY += item.h;
+          }
         });
         ctx.restore();
       });

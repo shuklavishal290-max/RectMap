@@ -1872,14 +1872,14 @@
     let panStart = { x: 0, y: 0 };
 
     // Dedicated Node Header Drag State (supports both Touch & Mouse reliably)
-    let activeCardDrag = null; // { node, cardEl, startClientX, startClientY, origX, origY, moved }
+    let activeCardDrag = null;
 
     // Corner Resize State
     let resizingNode = null;
     let resizeStart = { clientX: 0, clientY: 0, width: 340, height: 220 };
 
     // Two-Finger Pinch & Pan State
-    let twoFingerStart = null; // { dist, midX, midY, scale, camX, camY }
+    let twoFingerStart = null;
 
     // PDF.js Instances & Page Text Search Index Cache
     const pdfDocCache = new Map();
@@ -2238,7 +2238,7 @@
           </div>
         `;
 
-        // Unified Touch + Mouse Drag Start (works immediately on Header OR anywhere on a Selected Card)
+        // Unified Touch + Mouse Drag Start
         const beginCardDrag = (clientX, clientY, e, allowSelectOnly = false) => {
           if (e.target.closest("button, input, textarea, select, a, .node-resize-handle, .swatch, .att-chip, .card-pdf-shell")) {
             return;
@@ -2253,8 +2253,6 @@
           const wasAlreadySelected = selectedNodeId === node.id;
           selectNode(node.id);
 
-          // If tapping an unselected card body (not header), select it immediately and prepare drag
-          // without replacing the DOM mid-gesture so drag works seamlessly right away!
           if (allowSelectOnly && !wasAlreadySelected) {
             activeCardDrag = {
               node,
@@ -2301,7 +2299,6 @@
           { passive: false }
         );
 
-        // Allow dragging from anywhere on a selected card (or tap-to-select then drag)
         card.addEventListener("mousedown", (e) => {
           if (e.button !== 0 || e.target.closest(".node-header")) return;
           beginCardDrag(e.clientX, e.clientY, e, true);
@@ -3278,7 +3275,6 @@
         }
       });
 
-      // Group outgoing and incoming edges per node so parallel arrows fan out cleanly without overlapping
       const outgoingByNode = new Map();
       const incomingByNode = new Map();
       currentMap.edges.forEach((edge) => {
@@ -3312,7 +3308,6 @@
         const goesLeft = t.x + t.w <= s.x + s.w * 0.55;
 
         if (edge.type === "cross" && !goesRight && !goesLeft) {
-          // Vertical / same-column cross-link routed through open channel outside card interior
           const sCenterY = s.y + s.h / 2;
           const tCenterY = t.y + t.h / 2;
           const goDown = tCenterY >= sCenterY;
@@ -3325,7 +3320,6 @@
           const c2y = goDown ? ty - spanY : ty + spanY;
           d = `M ${sx} ${sy} C ${sx} ${c1y}, ${tx} ${c2y}, ${tx} ${ty}`;
         } else if (goesLeft) {
-          // Backward edge routed cleanly around top/bottom margin channel to avoid cutting through boxes
           const sx = s.x;
           const sy = s.y + s.h * (0.2 + 0.6 * outOffsetRatio);
           const tx = t.x + t.w;
@@ -3333,7 +3327,6 @@
           const loopOut = 48 + outIdx * 12;
           d = `M ${sx} ${sy} C ${sx - loopOut} ${sy}, ${tx + loopOut} ${ty}, ${tx} ${ty}`;
         } else {
-          // Standard left-to-right flow with distributed vertical ports & lane stagger
           const sx = s.x + s.w;
           const sy = s.y + s.h * (0.18 + 0.64 * outOffsetRatio);
           const tx = t.x;
@@ -3559,7 +3552,6 @@
       if (!currentMap || currentMap.nodes.length === 0) return;
       pushHistory();
 
-      // Measure actual rendered dimensions of every card (including resized PDF rectangles)
       const dims = new Map();
       currentMap.nodes.forEach((n) => {
         const el = document.querySelector(`.node-card[data-id="${n.id}"]`);
@@ -3572,7 +3564,6 @@
       const nodeIds = currentMap.nodes.map((n) => n.id);
       const nodeById = new Map(currentMap.nodes.map((n) => [n.id, n]));
 
-      // Build adjacency (prioritize tree edges, include cross-links for crossing minimization)
       const treeOut = new Map(nodeIds.map((id) => [id, []]));
       const treeIn = new Map(nodeIds.map((id) => [id, []]));
       const allOut = new Map(nodeIds.map((id) => [id, []]));
@@ -3588,7 +3579,6 @@
         }
       });
 
-      // 1. Cycle-safe Longest-Path Layer Assignment so all edges flow forward without backward clashes
       const layerOf = new Map();
       const roots = nodeIds.filter((id) => treeIn.get(id).length === 0);
       if (roots.length === 0 && nodeIds.length > 0) roots.push(nodeIds[0]);
@@ -3614,7 +3604,6 @@
         });
       }
 
-      // Assign any disconnected or cross-only nodes cleanly
       nodeIds.forEach((id) => {
         if (!layerOf.has(id)) {
           const parents = allIn.get(id).filter((p) => layerOf.has(p));
@@ -3626,19 +3615,16 @@
         }
       });
 
-      // Group nodes into depth layers
       const maxLayer = Math.max(0, ...layerOf.values());
       const layers = Array.from({ length: maxLayer + 1 }, () => []);
       nodeIds.forEach((id) => {
         layers[layerOf.get(id)].push(id);
       });
 
-      // Initial deterministic order by current Y/X
       layers.forEach((layer) => {
         layer.sort((a, b) => (nodeById.get(a).y - nodeById.get(b).y) || (nodeById.get(a).x - nodeById.get(b).x));
       });
 
-      // 2. Barycenter Crossing-Minimization Sweep (4 forward + backward passes)
       const orderIndex = new Map();
       const refreshOrderIndex = () => {
         layers.forEach((layer) => layer.forEach((id, idx) => orderIndex.set(id, idx)));
@@ -3646,7 +3632,6 @@
       refreshOrderIndex();
 
       for (let pass = 0; pass < 4; pass++) {
-        // Forward sweep (layer 1 -> maxLayer)
         for (let l = 1; l <= maxLayer; l++) {
           layers[l].sort((a, b) => {
             const pA = allIn.get(a).filter((p) => orderIndex.has(p));
@@ -3657,7 +3642,6 @@
           });
           refreshOrderIndex();
         }
-        // Backward sweep (maxLayer - 1 -> 0)
         for (let l = maxLayer - 1; l >= 0; l--) {
           layers[l].sort((a, b) => {
             const cA = allOut.get(a).filter((c) => orderIndex.has(c));
@@ -3674,7 +3658,6 @@
       const GAP_Y = 44;
 
       if (mode === "horizontal") {
-        // Compute max card width per column so large PDF blocks never overlap adjacent columns
         const colWidths = layers.map((layer) =>
           Math.max(340, ...layer.map((id) => dims.get(id).w))
         );
@@ -3685,7 +3668,6 @@
           curX += colWidths[l] + GAP_X;
         }
 
-        // Compute stacked height per column and vertically center shorter columns relative to tallest
         const colTotalHeights = layers.map((layer) =>
           layer.reduce((sum, id) => sum + dims.get(id).h, 0) + Math.max(0, layer.length - 1) * GAP_Y
         );
@@ -3701,7 +3683,6 @@
           });
         });
 
-        // Barycenter vertical refinement pass (aligns parent Y with children's average Y without overlap)
         for (let l = maxLayer - 1; l >= 0; l--) {
           const layer = layers[l];
           const desiredY = layer.map((id) => {
@@ -4332,10 +4313,16 @@
           await fullVaultSyncWithDrive(true);
           renderVaultList();
         } else {
-          updateDriveStatusUI(
-            "error",
-            `Switched to <strong>${escapeHtml(email)}</strong> — tap <strong>+ Sign in with Google</strong> to refresh token.`
-          );
+          const refreshed = await trySilentTokenRefresh(email);
+          if (refreshed) {
+            await fullVaultSyncWithDrive(true);
+            renderVaultList();
+          } else {
+            updateDriveStatusUI(
+              "error",
+              `Switched to <strong>${escapeHtml(email)}</strong> — tap <strong>+ Sign in with Google</strong> once to authorize.`
+            );
+          }
         }
       } else {
         updateDriveStatusUI("offline", "Switched to isolated <strong>local</strong> workspace.");
@@ -4343,19 +4330,29 @@
     }
 
     async function signOutDriveAccount(email) {
-      driveAccounts = driveAccounts.filter((a) => a.email !== email);
-      folderIdByAccount.delete(email.toLowerCase());
+      const targetEmail = (email || "").toLowerCase();
+      driveAccounts = driveAccounts.filter((a) => a.email.toLowerCase() !== targetEmail);
+      folderIdByAccount.delete(targetEmail);
       localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
-      if (activeDriveEmail === email) {
+
+      if (activeDriveEmail.toLowerCase() === targetEmail) {
         activeDriveEmail = driveAccounts[0]?.email || "";
         localStorage.setItem("rectmap_active_drive_email", activeDriveEmail);
         await switchActiveNamespace(getCurrentAccountKey());
       }
+
       renderDriveAccounts();
-      updateDriveStatusUI(activeDriveEmail ? "connected" : "offline", `Signed out of ${escapeHtml(email)}.`);
+      renderVaultList();
+
+      if (activeDriveEmail) {
+        updateDriveStatusUI("connected", `Signed out ${escapeHtml(targetEmail)}. Switched to <strong>${escapeHtml(activeDriveEmail)}</strong>.`);
+      } else {
+        updateDriveStatusUI("offline", `Signed out ${escapeHtml(targetEmail)}. Active workspace: <strong>local</strong>.`);
+      }
+      showToast(`Signed out ${targetEmail}`);
     }
 
-    function signInWithGoogle(interactive = true) {
+    function signInWithGoogle(interactive = true, loginHintEmail = "") {
       if (!window.google || !google.accounts || !google.accounts.oauth2) {
         updateDriveStatusUI("error", "Google Identity script still loading. Check internet and try again.");
         return;
@@ -4367,7 +4364,9 @@
         scope: DRIVE_SCOPE,
         callback: async (resp) => {
           if (resp.error) {
-            updateDriveStatusUI("error", `Auth error: ${resp.error}`);
+            if (interactive) {
+              updateDriveStatusUI("error", `Auth error: ${resp.error}`);
+            }
             return;
           }
           const accessToken = resp.access_token;
@@ -4378,7 +4377,7 @@
               headers: { Authorization: `Bearer ${accessToken}` }
             });
             const uData = await uRes.json();
-            const email = (uData.email || "google-user@gmail.com").toLowerCase();
+            const email = (uData.email || loginHintEmail || "google-user@gmail.com").toLowerCase();
 
             const existingIdx = driveAccounts.findIndex((a) => a.email.toLowerCase() === email);
             const record = { email, accessToken, expiresAt };
@@ -4390,10 +4389,12 @@
             localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
             localStorage.setItem("rectmap_active_drive_email", email);
 
-            await switchActiveNamespace(`acct_${email}`);
+            if (interactive) {
+              await switchActiveNamespace(`acct_${email}`);
+            }
             renderDriveAccounts();
             updateDriveStatusUI("connected", `Connected to isolated vault for <strong>${escapeHtml(email)}</strong>...`);
-            await fullVaultSyncWithDrive(true);
+            await fullVaultSyncWithDrive(interactive);
             renderVaultList();
           } catch (err) {
             updateDriveStatusUI("error", "Failed to fetch profile: " + err.message);
@@ -4401,7 +4402,68 @@
         }
       });
 
-      tokenClient.requestAccessToken({ prompt: interactive ? "select_account consent" : "" });
+      const reqOpts = interactive
+        ? { prompt: "select_account" }
+        : { prompt: "", hint: loginHintEmail || getActiveAccount()?.email || "" };
+      tokenClient.requestAccessToken(reqOpts);
+    }
+
+    function trySilentTokenRefresh(emailHint = "") {
+      return new Promise((resolve) => {
+        if (!window.google || !google.accounts || !google.accounts.oauth2) {
+          resolve(false);
+          return;
+        }
+        const targetEmail = (emailHint || getActiveAccount()?.email || "").toLowerCase();
+        if (!targetEmail) {
+          resolve(false);
+          return;
+        }
+
+        let settled = false;
+        const finish = (ok) => {
+          if (!settled) {
+            settled = true;
+            resolve(ok);
+          }
+        };
+
+        const timeout = setTimeout(() => finish(false), 7000);
+
+        try {
+          const silentClient = google.accounts.oauth2.initTokenClient({
+            client_id: getClientId(),
+            scope: DRIVE_SCOPE,
+            callback: (resp) => {
+              clearTimeout(timeout);
+              if (resp && resp.access_token && !resp.error) {
+                const expiresAt = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
+                const idx = driveAccounts.findIndex((a) => a.email.toLowerCase() === targetEmail);
+                if (idx >= 0) {
+                  driveAccounts[idx].accessToken = resp.access_token;
+                  driveAccounts[idx].expiresAt = expiresAt;
+                } else {
+                  driveAccounts.push({ email: targetEmail, accessToken: resp.access_token, expiresAt });
+                }
+                localStorage.setItem("rectmap_drive_accounts", JSON.stringify(driveAccounts));
+                finish(true);
+              } else {
+                finish(false);
+              }
+            }
+          });
+          silentClient.requestAccessToken({ prompt: "", hint: targetEmail });
+        } catch (e) {
+          clearTimeout(timeout);
+          finish(false);
+        }
+      });
+    }
+
+    async function ensureValidAccessToken(acc) {
+      if (!acc) return false;
+      if (Date.now() < acc.expiresAt - 60000) return true;
+      return await trySilentTokenRefresh(acc.email);
     }
 
     function scheduleDriveSync(mapObj = currentMap) {
@@ -4488,7 +4550,7 @@
 
     async function uploadPdfBinaryToDrive(pdfId, arrayBuffer, originalName) {
       const acc = getActiveAccount();
-      if (!acc || Date.now() > acc.expiresAt - 60000) return;
+      if (!(await ensureValidAccessToken(acc))) return;
 
       try {
         const folderId = await ensureDriveFolder(acc);
@@ -4584,8 +4646,8 @@
       const expectedKey = `acct_${acc.email.toLowerCase()}`;
       if ((mapObj.accountKey || "local") !== expectedKey) return;
 
-      if (Date.now() > acc.expiresAt - 60000) {
-        updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh.");
+      if (!(await ensureValidAccessToken(acc))) {
+        updateDriveStatusUI("error", "Session expired — tap <strong>+ Sign in with Google</strong> once to refresh.");
         return;
       }
 
@@ -4614,7 +4676,7 @@
 
     async function deleteMapFromDriveAndUpdateManifest(mapId) {
       const acc = getActiveAccount();
-      if (!acc || Date.now() > acc.expiresAt - 60000) return;
+      if (!(await ensureValidAccessToken(acc))) return;
       try {
         const folderId = await ensureDriveFolder(acc);
         const filesList = await listDriveVaultFiles(acc.accessToken, folderId);
@@ -4636,8 +4698,8 @@
       if (!acc || isSyncingNow) return;
       const accountKey = `acct_${acc.email.toLowerCase()}`;
 
-      if (Date.now() > acc.expiresAt - 60000) {
-        updateDriveStatusUI("error", "Session expired — tap <strong>Sign in with Google</strong> to refresh.");
+      if (!(await ensureValidAccessToken(acc))) {
+        updateDriveStatusUI("error", "Session expired — tap <strong>+ Sign in with Google</strong> once to refresh.");
         return;
       }
 
@@ -4656,14 +4718,16 @@
           });
           if (idxRes.ok) {
             const manifest = await idxRes.json();
-            if (Array.isArray(manifest.deletedIds)) {
+            if (manifest && Array.isArray(manifest.deletedIds)) {
               manifest.deletedIds.forEach((delId) => delSet.add(delId));
               saveDeletedIdsSet(delSet, accountKey);
             }
           }
         }
 
-        const cloudMapFiles = filesList.filter((f) => f.name.startsWith("map-") && f.name.endsWith(".json"));
+        const cloudMapFiles = (Array.isArray(filesList) ? filesList : []).filter(
+          (f) => f && typeof f.name === "string" && f.name.startsWith("map-") && f.name.endsWith(".json")
+        );
         const cloudMapById = new Map();
         let pulledCount = 0;
 
@@ -4678,6 +4742,12 @@
           const remoteMap = await mRes.json();
           if (!remoteMap || !remoteMap.id || !Array.isArray(remoteMap.nodes)) continue;
 
+          remoteMap.edges = Array.isArray(remoteMap.edges) ? remoteMap.edges : [];
+          remoteMap.nodes = remoteMap.nodes.map((n) => ({
+            ...n,
+            attachments: Array.isArray(n.attachments) ? n.attachments : [],
+            annotations: Array.isArray(n.annotations) ? n.annotations : []
+          }));
           remoteMap.accountKey = accountKey;
           cloudMapById.set(remoteMap.id, { fileId: fileMeta.id, data: remoteMap });
 
@@ -4720,11 +4790,11 @@
           }
         }
 
-        const driveFileNames = new Set(filesList.map((f) => f.name));
-        for (const m of maps) {
-          for (const n of m.nodes || []) {
-            for (const att of n.attachments || []) {
-              if (att.pdfId && !driveFileNames.has(`${att.pdfId}.pdf`)) {
+        const driveFileNames = new Set((Array.isArray(filesList) ? filesList : []).map((f) => f.name));
+        for (const m of Array.isArray(maps) ? maps : []) {
+          for (const n of Array.isArray(m.nodes) ? m.nodes : []) {
+            for (const att of Array.isArray(n.attachments) ? n.attachments : []) {
+              if (att && att.pdfId && !driveFileNames.has(`${att.pdfId}.pdf`)) {
                 const rec = await getPdfBinaryFromDB(att.pdfId, accountKey);
                 if (rec?.buffer) {
                   await uploadPdfBinaryToDrive(att.pdfId, rec.buffer, att.name);
@@ -5422,10 +5492,6 @@
       if (el) el.classList.remove("open");
     }
 
-    function closeModal(id) {
-      document.getElementById(id).classList.remove("open");
-    }
-
     function closeModalOnBackdrop(e, id) {
       if (e.target.id === id) closeModal(id);
     }
@@ -5455,7 +5521,6 @@
       const shield = document.getElementById("pan-shield");
       const joystick = document.getElementById("pan-joystick");
 
-      // Helper to begin panning from background, pan-shield, or bottom-right pan trackpad
       const startCanvasPan = (clientX, clientY, targetEl = vp) => {
         isPanning = true;
         targetEl.classList.add("grabbing");
@@ -5477,7 +5542,6 @@
       vp.addEventListener(
         "touchstart",
         (e) => {
-          // Two-finger pan & pinch-zoom ANYWHERE on viewport (even over an expanded full-screen PDF!)
           if (e.touches.length === 2) {
             isPanning = false;
             activeCardDrag = null;
@@ -5502,7 +5566,7 @@
         { passive: true }
       );
 
-      // 2. Fullscreen Pan Shield (when Pan Mode is active or Spacebar held)
+      // 2. Fullscreen Pan Shield
       shield.addEventListener("mousedown", (e) => {
         e.preventDefault();
         startCanvasPan(e.clientX, e.clientY, shield);
@@ -5518,7 +5582,7 @@
         { passive: false }
       );
 
-      // 3. Dedicated Bottom-Right Pan Trackpad (works even when a huge PDF covers 100% of the screen!)
+      // 3. Dedicated Bottom-Right Pan Trackpad
       joystick.addEventListener("mousedown", (e) => {
         e.stopPropagation();
         e.preventDefault();
@@ -5536,7 +5600,7 @@
         { passive: false }
       );
 
-      // 4. Unified Window Move Handler (Card Header Drag, Corner Resize, Canvas Pan, Two-Finger Pan+Pinch)
+      // 4. Unified Window Move Handler
       const handleMove = (clientX, clientY) => {
         if (activeCardDrag) {
           const dx = (clientX - activeCardDrag.startClientX) / cam.scale;
@@ -5735,10 +5799,24 @@
             updateDriveStatusUI("connected", `Connected to isolated vault for <strong>${escapeHtml(acc.email)}</strong>`);
             await fullVaultSyncWithDrive(false);
           } else {
-            updateDriveStatusUI(
-              "error",
-              `Saved account <strong>${escapeHtml(acc.email)}</strong> — tap <strong>+ Sign in with Google</strong> to resume sync.`
-            );
+            updateDriveStatusUI("syncing", `Restoring session for <strong>${escapeHtml(acc.email)}</strong>...`);
+            let attempts = 0;
+            const waitGis = setInterval(async () => {
+              attempts++;
+              if ((window.google && google.accounts && google.accounts.oauth2) || attempts >= 10) {
+                clearInterval(waitGis);
+                const refreshed = await trySilentTokenRefresh(acc.email);
+                if (refreshed) {
+                  updateDriveStatusUI("connected", `Connected to isolated vault for <strong>${escapeHtml(acc.email)}</strong>`);
+                  await fullVaultSyncWithDrive(false);
+                } else {
+                  updateDriveStatusUI(
+                    "error",
+                    `Saved account <strong>${escapeHtml(acc.email)}</strong> — tap <strong>+ Sign in with Google</strong> once to authorize.`
+                  );
+                }
+              }
+            }, 350);
           }
         }
       } catch (err) {

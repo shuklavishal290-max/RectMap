@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="RectMap" />
-  <title>RectMap V2.0.3 — Interactive Mind Map, Resizable PDF Reader &amp; LaTeX Vault</title>
+  <title>RectMap V2.0.4 — Interactive Mind Map, Resizable PDF Reader &amp; LaTeX Vault</title>
 
   <!-- Inline PWA Manifest -->
-  <link rel="manifest" href='data:application/manifest+json,{"name":"RectMap V2.0.3","short_name":"RectMap","start_url":".","display":"standalone","background_color":"#f8fafc","theme_color":"#0f172a","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 192 192%27%3E%3Crect width=%27192%27 height=%27192%27 rx=%2740%27 fill=%27%230f172a%27/%3E%3Crect x=%2734%27 y=%2744%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%233b82f6%27/%3E%3Crect x=%27106%27 y=%2732%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%2310b981%27/%3E%3Crect x=%27106%27 y=%27108%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%238b5cf6%27/%3E%3Cpath d=%27M86 65 C96 65 96 53 106 53 M86 65 C96 65 96 129 106 129%27 stroke=%27%2394a3b8%27 stroke-width=%275%27 fill=%27none%27/%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}' />
+  <link rel="manifest" href='data:application/manifest+json,{"name":"RectMap V2.0.4","short_name":"RectMap","start_url":".","display":"standalone","background_color":"#f8fafc","theme_color":"#0f172a","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 192 192%27%3E%3Crect width=%27192%27 height=%27192%27 rx=%2740%27 fill=%27%230f172a%27/%3E%3Crect x=%2734%27 y=%2744%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%233b82f6%27/%3E%3Crect x=%27106%27 y=%2732%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%2310b981%27/%3E%3Crect x=%27106%27 y=%27108%27 width=%2752%27 height=%2742%27 rx=%278%27 fill=%27%238b5cf6%27/%3E%3Cpath d=%27M86 65 C96 65 96 53 106 53 M86 65 C96 65 96 129 106 129%27 stroke=%27%2394a3b8%27 stroke-width=%275%27 fill=%27none%27/%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}' />
 
   <!-- KaTeX 0.16.11 & Marked.js 12 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
@@ -751,14 +751,17 @@
 
     .node-resize-handle:hover::after { border-color: #2563eb; }
 
-    /* Connected Nodes Inspector Strip (shown when a node is selected) */
+    /* Connected Nodes Inspector Strip (poppable on node tap, compact & scrollable) */
     #node-connections-bar {
       position: fixed;
-      bottom: 58px;
+      bottom: 122px;
       left: 12px;
+      right: 12px;
       z-index: 44;
-      max-width: min(520px, calc(100vw - 140px));
-      background: rgba(255, 255, 255, 0.96);
+      max-width: 440px;
+      max-height: 36dvh;
+      overflow-y: auto;
+      background: rgba(255, 255, 255, 0.97);
       backdrop-filter: blur(10px);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -770,13 +773,37 @@
       gap: 6px;
     }
     #node-connections-bar.visible { display: flex; }
+    .conn-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 700;
+      color: var(--text-primary);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+    }
+    .conn-close-btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--text-secondary);
+      border-radius: 6px;
+      width: 22px;
+      height: 22px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
     .conn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
     .conn-label { font-weight: 700; color: var(--text-secondary); margin-right: 2px; }
     .conn-chip {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 2px 8px;
+      padding: 3px 8px;
       border-radius: 999px;
       border: 1px solid var(--border-strong);
       background: #f8fafc;
@@ -784,6 +811,7 @@
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
+      text-align: left;
     }
     .conn-chip:hover { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
 
@@ -1149,7 +1177,7 @@
       <div class="brand-pill">
         <span class="brand-icon">⊞</span>
         <span>RectMap</span>
-        <span class="version-badge">V2.0.3</span>
+        <span class="version-badge">V2.0.4</span>
       </div>
       <button class="btn" id="btn-current-map" onclick="openVaultModal()">Non-Convex Optimization</button>
       <div class="search-box">
@@ -1180,7 +1208,7 @@
     </div>
   </div>
 
-  <!-- Bottom Hint & Connected Nodes Strip -->
+  <!-- Bottom Hint & Connected Nodes Strip (hidden by default; pops on node tap) -->
   <div class="bottom-hint">
     <strong>Tap block</strong> to select • <strong>Drag header (⠿)</strong> to move • <strong>Drag corner ⌟</strong> to resize • <strong>✋ Pan / Trackpad</strong> to pan over large PDFs
   </div>
@@ -1650,13 +1678,13 @@
   <div class="modal-backdrop" id="modal-help" onclick="closeModalOnBackdrop(event, 'modal-help')">
     <div class="modal-card">
       <div class="modal-header">
-        <div class="modal-title">❓ RectMap V2.0.3 Quick Guide</div>
+        <div class="modal-title">❓ RectMap V2.0.4 Quick Guide</div>
         <button class="modal-close" onclick="closeModal('modal-help')">✕</button>
       </div>
       <div class="modal-body">
         <ul style="padding-left:18px; margin:0;">
-          <li><strong>Select &amp; Move Blocks:</strong> Tap any block to select it and see its connected nodes below, then drag its top header bar (<code>⠿</code>) to move it smoothly across the canvas.</li>
-          <li><strong>Editable Numbered Lines:</strong> Every connector line always displays its branch number (e.g., <code>#1/3</code>). Tap any line or badge to edit its label, style, color, or direction.</li>
+          <li><strong>Select &amp; Move Blocks:</strong> Tap any block to select it and pop open its connected nodes strip, then drag its top header bar (<code>⠿</code>) to move it smoothly across the canvas. Tap empty background or <code>✕</code> to hide the strip.</li>
+          <li><strong>Editable Numbered Lines:</strong> Every connector line displays its branch number (e.g., <code>#1/3</code>). Tap any line or badge to edit its label, style, color, or direction.</li>
           <li><strong>Pan Over Full-Screen PDFs:</strong> Drag the bottom-right <strong>✥ Trackpad</strong>, toggle <strong>✋ Pan / Pan Canvas</strong>, use two fingers anywhere on screen, or hold <code>Space + Drag</code>.</li>
           <li><strong>Corner-Resizable PDF Blocks:</strong> Drag the bottom-right corner grip (<code>⌟</code>) on any block with mouse or touch, or use the size preset button (<code>↔</code>) to expand for reading.</li>
           <li><strong>PDF Annotations &amp; Indexing:</strong> Select PDF text to highlight or <strong>Extract to Child Block</strong>; toggle <strong>📌 Pin</strong> to drop page notes; use <strong>📑 TOC</strong> and <strong>🔍</strong> to browse chapters and full-text page indexes.</li>
@@ -2074,6 +2102,7 @@
       maps.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
       currentMap = maps[0];
       selectedNodeId = currentMap.nodes[0]?.id || null;
+      hideConnectionsBar();
       renderAll();
       fitView();
     }
@@ -2160,7 +2189,6 @@
       document.getElementById("btn-current-map").textContent = currentMap.title;
       renderNodes();
       renderEdges();
-      renderSelectedNodeConnections(selectedNodeId);
       applyCamera();
     }
 
@@ -2896,7 +2924,7 @@
     }
 
     /* =========================================================================
-       UPDATED: COMPACT PROPORTIONAL CURVES & ALWAYS-ON EDITABLE LINE NUMBERS
+       COMPACT PROPORTIONAL CURVES & ALWAYS-ON EDITABLE LINE NUMBERS
        ========================================================================= */
     function renderEdges() {
       const layer = document.getElementById("edges-layer");
@@ -2989,7 +3017,6 @@
         layer.appendChild(path);
         layer.appendChild(hit);
 
-        // Always show branch number badge (and label if present) on every line
         const branchIndex = outIdx + 1;
         const totalBranches = outList.length;
         const badgeText = edge.label ? `${edge.label} (#${branchIndex}/${totalBranches})` : `#${branchIndex}/${totalBranches}`;
@@ -3170,7 +3197,7 @@
     }
 
     /* =========================================================================
-       6. NODE, CONNECTED NODES STRIP, PAN MODE, LINK, LAYOUT & SEARCH
+       6. NODE, POPPABLE CONNECTED NODES STRIP, PAN MODE, LINK, LAYOUT & SEARCH
        ========================================================================= */
     function selectNode(id) {
       selectedNodeId = id;
@@ -3181,15 +3208,19 @@
       renderEdges();
     }
 
+    function hideConnectionsBar() {
+      document.getElementById("node-connections-bar")?.classList.remove("visible");
+    }
+
     function renderSelectedNodeConnections(nodeId) {
       const bar = document.getElementById("node-connections-bar");
       if (!bar || !currentMap || !nodeId) {
-        if (bar) bar.classList.remove("visible");
+        hideConnectionsBar();
         return;
       }
       const node = currentMap.nodes.find((n) => n.id === nodeId);
       if (!node) {
-        bar.classList.remove("visible");
+        hideConnectionsBar();
         return;
       }
       const incoming = currentMap.edges.filter((e) => e.target === nodeId);
@@ -3203,8 +3234,9 @@
       const inHtml = incoming.length ? incoming.map((e) => chipFor(e, e.source, "←")).join("") : `<span style="color:var(--text-muted);">None</span>`;
       const outHtml = outgoing.length ? outgoing.map((e) => chipFor(e, e.target, "→")).join("") : `<span style="color:var(--text-muted);">None</span>`;
       bar.innerHTML = `
-        <div style="font-weight:700; color:var(--text-primary); border-bottom:1px solid var(--border); padding-bottom:4px;">
-          Selected: ${escapeHtml(node.title)}
+        <div class="conn-header">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Selected: ${escapeHtml(node.title)}</span>
+          <button class="conn-close-btn" type="button" onclick="hideConnectionsBar()" title="Close">✕</button>
         </div>
         <div class="conn-row"><span class="conn-label">From:</span> ${inHtml}</div>
         <div class="conn-row"><span class="conn-label">To:</span> ${outHtml}</div>
@@ -3315,6 +3347,7 @@
       currentMap.edges = currentMap.edges.filter((e) => e.source !== id && e.target !== id);
       if (selectedNodeId === id) {
         selectedNodeId = currentMap.nodes[0].id;
+        hideConnectionsBar();
       }
       await saveMapToDB(currentMap);
       renderAll();
@@ -3856,6 +3889,7 @@
       if (!found) return;
       currentMap = found;
       selectedNodeId = currentMap.nodes[0]?.id || null;
+      hideConnectionsBar();
       undoStack = [];
       redoStack = [];
       closeModal("modal-vault");
@@ -4532,7 +4566,7 @@
     }
 
     /* =========================================================================
-       UPDATED: WYSIWYG EXPORT (EXACT SCREEN VIEW + ALWAYS-ON LINE NUMBERS)
+       WYSIWYG EXPORT (EXACT SCREEN VIEW + ALWAYS-ON LINE NUMBERS)
        ========================================================================= */
     async function captureExpandedAndTidiedCanvas() {
       if (!currentMap || currentMap.nodes.length === 0) return null;
@@ -4959,6 +4993,7 @@
       vp.addEventListener("mousedown", (e) => {
         if (e.button !== 0) return;
         if (e.target !== vp && e.target.id !== "world" && e.target.id !== "edges-svg") return;
+        hideConnectionsBar();
         isPanning = true;
         vp.classList.add("grabbing");
         panStart.x = e.clientX - cam.x;
@@ -4974,14 +5009,15 @@
           twoFingerStart = { dist: Math.hypot(dx, dy), scale: cam.scale, midX: (e.touches[0].clientX + e.touches[1].clientX) / 2, midY: (e.touches[0].clientY + e.touches[1].clientY) / 2, camX: cam.x, camY: cam.y };
         } else if (e.touches.length === 1) {
           if (e.target !== vp && e.target.id !== "world" && e.target.id !== "edges-svg") return;
+          hideConnectionsBar();
           isPanning = true;
           panStart.x = e.touches[0].clientX - cam.x;
           panStart.y = e.touches[0].clientY - cam.y;
         }
       }, { passive: true });
 
-      shield.addEventListener("mousedown", (e) => { if (e.button !== 0) return; isPanning = true; shield.classList.add("grabbing"); panStart.x = e.clientX - cam.x; panStart.y = e.clientY - cam.y; });
-      shield.addEventListener("touchstart", (e) => { if (e.touches.length === 1) { isPanning = true; panStart.x = e.touches[0].clientX - cam.x; panStart.y = e.touches[0].clientY - cam.y; } }, { passive: true });
+      shield.addEventListener("mousedown", (e) => { if (e.button !== 0) return; hideConnectionsBar(); isPanning = true; shield.classList.add("grabbing"); panStart.x = e.clientX - cam.x; panStart.y = e.clientY - cam.y; });
+      shield.addEventListener("touchstart", (e) => { if (e.touches.length === 1) { hideConnectionsBar(); isPanning = true; panStart.x = e.touches[0].clientX - cam.x; panStart.y = e.touches[0].clientY - cam.y; } }, { passive: true });
       joystick.addEventListener("mousedown", (e) => { if (e.button !== 0) return; e.stopPropagation(); isPanning = true; joystick.classList.add("grabbing"); panStart.x = e.clientX - cam.x; panStart.y = e.clientY - cam.y; });
       joystick.addEventListener("touchstart", (e) => { if (e.touches.length === 1) { e.stopPropagation(); isPanning = true; joystick.classList.add("grabbing"); panStart.x = e.touches[0].clientX - cam.x; panStart.y = e.touches[0].clientY - cam.y; } }, { passive: true });
 
@@ -5072,6 +5108,7 @@
       else if ((e.key === "Delete" || e.key === "Backspace") && !e.target.matches("input, textarea") && selectedNodeId) { e.preventDefault(); deleteNode(selectedNodeId); }
       else if (e.key === "Escape") {
         document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
+        hideConnectionsBar();
         if (linkMode) toggleLinkMode();
         if (panMode) togglePanMode(false);
       }
@@ -5112,5 +5149,3 @@
   </script>
 </body>
 </html>
-
-
